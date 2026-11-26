@@ -89,3 +89,15 @@ QWEN_AUDIO_REALTIME_API_KEY=your-token
 The model and voice are configured in speech-to-speech, not the Gateway. The optional
 `QWEN_AUDIO_REALTIME_API_KEY` is sent as a Bearer token; setting it does not enable
 authentication on an otherwise unprotected local service.
+
+## Attached Images
+
+If the upstream LLM supports image input, set `QWEN_AUDIO_S2S_VISION=1` in the
+Gateway environment and restart the Gateway. JPEG, PNG, and WebP uploads are then
+forwarded as Realtime `input_image` content alongside the existing attachment
+metadata. The speech-to-speech Chat Completions backend can pass these images to
+a local vision model served by LM Studio or another compatible endpoint.
+
+This option is off by default. It applies to uploaded images; live camera frames
+are not supported by this adapter. Remote image URLs and non-image files keep
+the existing attachment-reference behavior.

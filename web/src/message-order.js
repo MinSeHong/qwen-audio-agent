@@ -81,6 +81,7 @@ export function upsertUserTranscript(items, {
   content,
   turnId,
   final = false,
+  inputs,
 }) {
   const normalized = normalizeTranscript(content)
   if (!normalized) return items
@@ -92,6 +93,7 @@ export function upsertUserTranscript(items, {
     voice: true,
     final,
     live: !final,
+    ...(Array.isArray(inputs) ? { inputs } : {}),
   }
   const index = items.findIndex(item => item.id === id)
   if (index < 0) return insertByTurn(items, message)

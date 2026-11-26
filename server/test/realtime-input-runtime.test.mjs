@@ -198,6 +198,20 @@ test('keeps consecutive utterances separate when the provider reuses an item id'
   assert.deepEqual(records.map(record => record.turnId), ['voice-1', 'voice-2'])
 })
 
+test('image submissions include preview references in both live transcripts and history', () => {
+  const { runtime, events, records } = harness()
+  runtime.submit({ parts: [
+    { type: 'text', text: '[Image 1]' },
+    { type: 'file', mime: 'image/png', filename: 'photo.png', url: 'data:image/png;base64,aGVsbG8=' },
+  ] })
+  const transcript = events.find(event => event.type === 'transcript.final')
+  assert.deepEqual(transcript.inputs, [{
+    ref: 'input_1', type: 'image', label: '[Image 1]', filename: 'photo.png', mime: 'image/png',
+  }])
+  assert.deepEqual(transcript.inputs, records.at(-1).inputs)
+  assert.equal(JSON.stringify(transcript).includes('base64'), false)
+})
+
 test('manual text input supersedes speech and reaches the frontend once', async () => {
   const { runtime, turns, events, records, calls } = harness()
   runtime.handleProviderEvent({

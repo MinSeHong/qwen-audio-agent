@@ -25,6 +25,7 @@ import {
   parseGatewayConnectionEndpoint,
 } from '../access/device-connection.mjs'
 import { replaySession } from '../session/session-replay.mjs'
+import { inputImagePreview } from '../voice/input-image-preview.mjs'
 
 /** Register HTTP adapters using already-assembled services; owns no service lifecycle. */
 export function registerGatewayHttpRoutes(app, {
@@ -34,6 +35,7 @@ export function registerGatewayHttpRoutes(app, {
   gatewayAccessRuntime,
   publicEndpointRuntime,
   inputArbitration,
+  inputAssets,
   realtimeProvider,
   realtimeProviderRegistry,
   frontendMemoryRuntime,
@@ -183,6 +185,21 @@ export function registerGatewayHttpRoutes(app, {
       return res.status(403).json({ error: 'paired devices can only be managed locally' })
     }
     return res.json({ devices: gatewayAccessRuntime.deviceRegistry.list() })
+  })
+
+  app.get('/api/input-images/:sessionId/:ref', (req, res) => {
+    let image
+    try {
+      image = inputImagePreview(inputAssets, {
+        ownerId: req.identity.ownerId,
+        sessionId: req.params.sessionId,
+        ref: req.params.ref,
+      })
+    } catch { /* Do not disclose another conversation's attachment references. */ }
+    if (!image) return res.status(404).json({ error: 'Image preview is unavailable' })
+    res.setHeader('cache-control', 'private, no-store')
+    res.setHeader('x-content-type-options', 'nosniff')
+    return res.type(image.mime).send(image.bytes)
   })
 
   app.post('/api/access/devices', (req, res) => {

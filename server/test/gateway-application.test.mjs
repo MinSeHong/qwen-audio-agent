@@ -143,6 +143,42 @@ for (const shareClientAssets of [false, true]) {
   })
 }
 
+test('image previews require Gateway authentication and the owning conversation', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'qwaudio-image-preview-'))
+  const application = createTestGatewayApplication({
+    config: {
+      ...config, host: '127.0.0.1', port: 0, identityMode: 'personal',
+      dataDirectory: directory, gatewayAccessToken: '', gatewayAccessKeys: '',
+      gatewayDeviceStatePath: join(directory, 'devices.json'),
+    },
+    parentPort: null, autoStart: false, frontendMcp: null, frontendOpenApi: null,
+  })
+  t.after(async () => {
+    await application.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const imageBytes = Buffer.from('preview fixture')
+  application.services.inputAssets.registerParts({
+    ownerId: config.personalOwnerId,
+    sessionId: 'image-conversation',
+    parts: [{ type: 'file', mime: 'image/png', url: `data:image/png;base64,${imageBytes.toString('base64')}` }],
+  })
+  application.start()
+  if (!application.server.listening) await once(application.server, 'listening')
+  const { port } = application.server.address()
+  const path = '/api/input-images/image-conversation/input_1'
+  const anonymous = await requestJson({ port, path, headers: { host: 'remote.example' } })
+  assert.equal(anonymous.status, 401)
+  const missing = await requestJson({ port, path: '/api/input-images/another-conversation/input_1' })
+  assert.equal(missing.status, 404)
+  const response = await fetch(`http://127.0.0.1:${port}${path}`)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'image/png')
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), imageBytes)
+})
+
 function customTaskAnnouncementRuntime() {
   const methods = names => Object.fromEntries(
     names.map(name => [name, () => {}]),

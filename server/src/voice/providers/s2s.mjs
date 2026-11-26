@@ -8,6 +8,7 @@ import {
   permissionResponseInstructions,
 } from '../../frontend/frontend-tools.mjs'
 import { gaRealtimeProtocol } from './ga-protocol.mjs'
+import { projectS2sInput } from './s2s-input.mjs'
 
 const connection = providerRuntimeConfiguration('speech-to-speech')
 
@@ -66,6 +67,10 @@ export const s2sProvider = {
     ? { Authorization: `Bearer ${connection.credential}` }
     : {},
   classifyError,
+
+  projectUserInput: ({ parts, options }) => projectS2sInput(parts, options, {
+    visionEnabled: ['1', 'true'].includes(String(process.env.QWEN_AUDIO_S2S_VISION || '').toLowerCase()),
+  }),
 
   buildSession: ({ agentContext }) => ({
       // The GA schema requires a session type discriminator.

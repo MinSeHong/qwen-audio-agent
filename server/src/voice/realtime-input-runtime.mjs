@@ -333,6 +333,7 @@ export class RealtimeInputRuntime {
       role: 'user',
       content: display,
       turnId: inputTurnId,
+      inputs: this.inputAssets.metadataForParts(parts),
     })
     this.ensureFrontend()
       .then(() => this.getFrontend().sendUserInput(parts, inputContext))

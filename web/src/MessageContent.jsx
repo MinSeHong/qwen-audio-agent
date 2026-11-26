@@ -2,6 +2,7 @@ import { memo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { t } from './i18n.js'
+import { canPreviewImage, MessageImages } from './ImagePreview.jsx'
 
 const MEDIA_IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)(\?.*)?$/i
 const MEDIA_AUDIO = /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i
@@ -119,9 +120,15 @@ function CitationList({ citations }) {
   )
 }
 
-function MessageContent({ role, content, live, citations }) {
+function MessageContent({ role, content, live, citations, inputs = [], sessionId }) {
   if (role === 'user') {
-    return <div className="message-body">{content}</div>
+    const labelsOnly = Boolean(sessionId) && inputs.length > 0
+      && inputs.every(canPreviewImage)
+      && String(content || '').trim() === inputs.map(input => input.label).join(' ')
+    return <div className="message-body">
+      <MessageImages inputs={inputs} sessionId={sessionId} />
+      {!labelsOnly && <div className="message-user-text">{content}</div>}
+    </div>
   }
 
   if (!content) {

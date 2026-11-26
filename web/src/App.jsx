@@ -488,6 +488,7 @@ export default function App() {
         id,
         content: event.content,
         turnId: event.turnId,
+        inputs: event.inputs,
         final,
       }))
     if (final) noteInteraction()
@@ -1397,6 +1398,8 @@ export default function App() {
       content={message.content}
       live={message.live}
       citations={message.citations}
+      inputs={message.inputs}
+      sessionId={sessionId}
     />
     {message.interrupted && <small className="interrupted">{t('已打断')}</small>}
   </article>

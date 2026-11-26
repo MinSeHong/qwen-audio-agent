@@ -8,6 +8,7 @@ import {
 import { t } from '../i18n.js'
 import PhotoCapture from './PhotoCapture.jsx'
 import { blobToBase64 } from './camera-input.js'
+import ImagePreview, { draftImageUrl } from '../ImagePreview.jsx'
 
 function filePart(file, sourceType = 'file') {
   return new Promise((resolve, reject) => {
@@ -93,14 +94,18 @@ export default function MultimodalComposer({
     }}
   >
     {attachments.length > 0 && <div className="composer-attachments">
-      {attachments.map((item, index) => <span className="composer-attachment" key={item.id}>
-        <span>{inputPartLabel(item.part, index)}</span>
+      {attachments.map((item, index) => <div
+        className={`composer-attachment${draftImageUrl(item.part) ? ' composer-image' : ''}`} key={item.id}>
+        {draftImageUrl(item.part)
+          ? <ImagePreview src={draftImageUrl(item.part)} name={item.part.filename || inputPartLabel(item.part, index)} />
+          : <span>{inputPartLabel(item.part, index)}</span>}
         <button
+          className="composer-attachment-remove"
           type="button"
           aria-label={t('移除附件')}
           onClick={() => setAttachments(current => current.filter(entry => entry.id !== item.id))}
         >×</button>
-      </span>)}
+      </div>)}
     </div>}
     {photoOpen && <PhotoCapture
       onClose={() => setPhotoOpen(false)}

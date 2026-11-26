@@ -363,6 +363,7 @@ const webRtcIngress = registerGatewayHttpRoutes(app, {
   gatewayAccessRuntime,
   publicEndpointRuntime,
   inputArbitration,
+  inputAssets: inputAssetRegistry,
   realtimeProvider,
   realtimeProviderRegistry,
   frontendMemoryRuntime,
