@@ -90,6 +90,14 @@ The model and voice are configured in speech-to-speech, not the Gateway. The opt
 `QWEN_AUDIO_REALTIME_API_KEY` is sent as a Bearer token; setting it does not enable
 authentication on an otherwise unprotected local service.
 
+## Time-sensitive Answers
+
+Gateway-requested responses include a fresh server clock in the client's time
+zone, alongside the frontend policy and any response-specific instructions.
+This clock is refreshed per response instead of being frozen in the session
+prompt. Current facts still require a configured search tool and dated sources:
+retrieval time does not establish a market quote's timestamp or freshness.
+
 ## Attached Images
 
 If the upstream LLM supports image input, set `QWEN_AUDIO_S2S_VISION=1` in the

@@ -49,12 +49,14 @@ function jsonBytes(value) {
   return Buffer.byteLength(JSON.stringify(value), 'utf8')
 }
 
-function truncateUtf8(value, maxBytes) {
+function truncateJsonString(value, maxBytes) {
   if (maxBytes <= 0) return ''
   let bytes = 0
   let result = ''
   for (const character of String(value || '')) {
-    const size = Buffer.byteLength(character, 'utf8')
+    // The tool loop checks the serialized envelope. Quotes, backslashes and
+    // control characters cost more on that wire than in the raw UTF-8 text.
+    const size = Buffer.byteLength(JSON.stringify(character), 'utf8') - 2
     if (bytes + size > maxBytes) break
     bytes += size
     result += character
@@ -88,7 +90,7 @@ function normalizeResult(result, maxBytes) {
       ...output,
       user_message: '',
     }))
-    output.user_message = truncateUtf8(text || fallback, budget)
+    output.user_message = truncateJsonString(text || fallback, budget)
     return output
   }
   const output = {
@@ -99,7 +101,7 @@ function normalizeResult(result, maxBytes) {
     24_000,
     maxBytes - jsonBytes({ ...output, text: '' }),
   ))
-  if (text) output.text = truncateUtf8(text, textBudget)
+  if (text) output.text = truncateJsonString(text, textBudget)
   const structuredContent = boundedStructuredContent(
     result?.structuredContent,
     Math.min(24 * 1024, maxBytes),

@@ -9,6 +9,7 @@ import {
 } from '../../frontend/frontend-tools.mjs'
 import { gaRealtimeProtocol } from './ga-protocol.mjs'
 import { projectS2sInput } from './s2s-input.mjs'
+import { buildS2sResponseInstructions } from './s2s-response.mjs'
 
 const connection = providerRuntimeConfiguration('speech-to-speech')
 
@@ -40,7 +41,13 @@ export const s2sProvider = {
   // Fully local ASR -> LLM -> TTS can take substantially longer than a cloud
   // model before producing its first response event.
   responseStartTimeoutMs: 60_000,
-  protocol: gaRealtimeProtocol,
+  protocol: {
+    ...gaRealtimeProtocol,
+    responseCreate: (response, { agentContext } = {}) => gaRealtimeProtocol.responseCreate({
+      ...response,
+      instructions: buildS2sResponseInstructions({ agentContext, instructions: response?.instructions }),
+    }),
+  },
 
   capabilities: {
     // speech-to-speech applies session.update without sending session.updated.

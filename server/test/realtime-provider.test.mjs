@@ -2455,7 +2455,9 @@ test('rewrites response modalities into the GA output_modalities field', () => {
     tool_choice: 'none',
   })
 
-  assert.deepEqual(payload.response, {
+  const { instructions, ...response } = payload.response
+  assert.match(instructions, /CURRENT_LOCAL_DATE=/)
+  assert.deepEqual(response, {
     tool_choice: 'none',
     output_modalities: ['text', 'audio'],
   })

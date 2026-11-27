@@ -205,6 +205,25 @@ test('executes a discovered tool and labels bounded results as untrusted', async
   assert.ok(Buffer.byteLength(JSON.stringify(result), 'utf8') <= 2_048)
 })
 
+for (const isError of [false, true]) {
+  test(`bounds serialized JSON search results including escapes (isError=${isError})`, async () => {
+    const rawText = JSON.stringify({ title: '한국어 시세 📈', url: 'https://example.com/quote', text: '"quoted" \\ path' }).repeat(200)
+    const mocks = harness({ result: { isError, content: [{ type: 'text', text: rawText }] } })
+    const client = new FrontendMcpClient({
+      configuration: configuration(), clientFactory: mocks.clientFactory, transportFactory: mocks.transportFactory,
+    })
+    try {
+      await client.initialize()
+      const result = await client.execute('mcp__documents__search')
+      assert.ok(Buffer.byteLength(JSON.stringify(result), 'utf8') <= 2048)
+      const text = isError ? result.user_message : result.text
+      assert.ok(text.length > 100)
+      assert.ok(rawText.startsWith(text))
+      assert.equal(text.includes('\uFFFD'), false)
+    } finally { await client.close() }
+  })
+}
+
 test('fails a server closed when an explicitly enabled tool is absent', async () => {
   const mocks = harness({ remoteTools: [] })
   const warnings = []

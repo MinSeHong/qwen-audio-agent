@@ -823,7 +823,7 @@ export class RealtimeFrontend {
     // was in flight. Recheck immediately before sending, not just on enqueue.
     await this.whenIdle()
     if (!this.ready || pending.settled || pending.isCurrent?.() === false) return false
-    const payload = this.protocol.responseCreate(response)
+    const payload = this.protocol.responseCreate(response, { agentContext: this.agentContext })
     if (payload?.type === 'response.create' && this.openCalls.size) {
       await this.whenCallsAnswered(pending)
       // Held like a refused request, it never ran: let its gate re-check.
