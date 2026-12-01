@@ -380,7 +380,7 @@ function setSeats(vehicle, target, seats, value) {
 
 function executeComfort(args, context) {
   const { cockpitId, snapshot, store } = context
-  // steering_wheel_heat_level 已并入 steering_wheel_heater，旧调用静默兼容。
+  // `steering_wheel_heat_level`은 `steering_wheel_heater`에 통합되었으며, 기존 호출은 무음으로 호환됩니다.
   const rawTarget = clean(args.target)
   const target = rawTarget === 'steering_wheel_heat_level' ? 'steering_wheel_heater' : rawTarget
   const action = clean(args.action)
@@ -403,7 +403,7 @@ function executeComfort(args, context) {
       else if (action === 'set') value = args.enabled === false ? 0 : 1
       else throw new Error(`Unknown comfort action: ${action}`)
     } else if (target === 'steering_wheel_heater') {
-      // 方向盘加热用档位表达开关：0=关，1~2=开并记录档位。
+      // 스티어링 휠 열선은 단계 값으로 상태를 표현한다. 0은 꺼짐, 1~2는 켜짐이며 선택한 단계를 함께 기록한다.
       if (action === 'open') value = current.vehicle.steeringWheelHeatLevel || 2
       else if (action === 'close') value = 0
       else if (action === 'set') {

@@ -21,7 +21,8 @@ import {
 } from '../src/skin-store.mjs'
 
 function makeWebp(width, height) {
-  // 最小 VP8X 头：RIFF + WEBP + VP8X chunk（宽高按 minus-one 24 位小端）。
+  // 최소 VP8X 헤더에는 RIFF, WEBP, VP8X 청크가 있다.
+  // 너비와 높이는 1을 뺀 뒤 24비트 리틀 엔디언으로 저장한다.
   const buffer = Buffer.alloc(30)
   buffer.write('RIFF', 0, 'latin1')
   buffer.writeUInt32LE(22, 4)
@@ -98,12 +99,12 @@ test('validates Codex pet packages against the grid contract', t => {
     animations: undefined,
   })
 
-  // v2 缺省 11 行网格。
+  // v2의 기본 격자는 11행이다.
   const v2 = join(root, 'v2')
   writeSkin(v2, { manifest: { spriteVersionNumber: 2 }, height: 2288 })
   assert.equal(validateSkinPackage(v2).frame.rows, 11)
 
-  // 自定义 frame spec 决定期望尺寸。
+  // 사용자 지정 프레임 사양으로 예상 크기를 결정한다.
   const custom = join(root, 'custom')
   writeSkin(custom, {
     manifest: { frame: { width: 64, height: 64, columns: 4, rows: 2 } },
@@ -112,12 +113,12 @@ test('validates Codex pet packages against the grid contract', t => {
   })
   assert.equal(validateSkinPackage(custom).frame.columns, 4)
 
-  // 尺寸与网格不符被拒绝。
+  // 격자와 크기가 맞지 않으면 거부한다.
   const wrong = join(root, 'wrong')
   writeSkin(wrong, { width: 1536, height: 1000 })
   assert.throws(() => validateSkinPackage(wrong), /贴图尺寸应为 1536x1872/)
 
-  // 缺 pet.json、非法 id、贴图路径穿越。
+  // pet.json 누락, 유효하지 않은 ID와 텍스처의 상위 경로 접근을 검사한다.
   const empty = join(root, 'empty')
   mkdirSync(empty)
   assert.throws(() => validateSkinPackage(empty), /缺少 pet\.json/)
@@ -160,7 +161,7 @@ test('validates optional frame/fps animation overrides', t => {
   })
   assert.throws(() => validateSkinPackage(badIndex), /越界的帧索引/)
 
-  // 旧生成器留下的生命周期字段可继续导入，但不属于当前协议，渲染端忽略。
+  // 이전 생성기가 남긴 수명 주기 필드는 가져올 수 있지만 현재 프로토콜에서 사용하지 않으므로 렌더러가 무시한다.
   const legacyLifecycle = join(root, 'legacy-lifecycle')
   writeSkin(legacyLifecycle, {
     manifest: {
@@ -184,7 +185,7 @@ test('imports skins from directories, pet.json paths, and zip archives', async t
   const root = temporaryRoot(t)
   const skinsRoot = skinsDirectory(join(root, 'config'))
 
-  // 目录导入。
+  // 폴더에서 스킨을 가져온다.
   const source = join(root, 'source')
   writeSkin(source)
   assert.deepEqual(await importSkin({ source, skinsRoot }), {
@@ -197,13 +198,14 @@ test('imports skins from directories, pet.json paths, and zip archives', async t
     displayName: 'Firefly',
   }])
 
-  // pet.json 路径导入（Windows 文件对话框兜底），同 id 覆盖。
+  // Windows 파일 선택창에서 pet.json을 직접 지정할 수 있다.
+  // ID가 같으면 덮어쓴다.
   const updated = join(root, 'updated')
   writeSkin(updated, { manifest: { displayName: '流萤' } })
   await importSkin({ source: join(updated, 'pet.json'), skinsRoot })
   assert.equal(listSkins(skinsRoot)[0].displayName, '流萤')
 
-  // zip 导入走注入的解压器，皮肤位于压缩包唯一子目录。
+  // zip 안의 유일한 하위 폴더에 있는 스킨을 주입된 압축 해제기로 가져온다.
   const zipContent = join(root, 'zip-content', 'acheron--lingxiaotian')
   writeSkin(zipContent, { id: 'acheron--lingxiaotian' })
   writeFileSync(join(root, 'skin.zip'), 'placeholder zip bytes')
@@ -220,7 +222,7 @@ test('imports skins from directories, pet.json paths, and zip archives', async t
     listSkins(skinsRoot).map(skin => skin.id),
     ['acheron--lingxiaotian', 'firefly--lingxiaotian'],
   )
-  // 导入的临时目录已清理。
+  // 가져오기가 끝나면 임시 디렉터리를 정리한다.
   assert.deepEqual(
     readdirSync(skinsRoot).filter(name => name.startsWith('.')),
     [],
@@ -256,7 +258,7 @@ test('removes imported skins but never builtin appearances', t => {
   writeSkin(join(skinsRoot, 'firefly--lingxiaotian'))
   assert.equal(removeSkin({ id: 'firefly--lingxiaotian', skinsRoot }), true)
   assert.deepEqual(listSkins(skinsRoot), [])
-  // 重复删除是 no-op。
+  // 이미 삭제한 스킨을 다시 삭제해도 상태는 그대로다.
   assert.equal(removeSkin({ id: 'firefly--lingxiaotian', skinsRoot }), false)
 
   assert.throws(() => removeSkin({ id: 'fluid', skinsRoot }), /内置外观/)
@@ -269,15 +271,15 @@ test('listSkins skips broken packages and mismatched directory names', t => {
   const skinsRoot = join(root, 'skins')
 
   writeSkin(join(skinsRoot, 'firefly--lingxiaotian'))
-  // 坏包：贴图缺失。
+  // 텍스처가 없는 손상된 패키지를 만든다.
   mkdirSync(join(skinsRoot, 'broken'), { recursive: true })
   writeFileSync(join(skinsRoot, 'broken', 'pet.json'), JSON.stringify({
     id: 'broken',
     spritesheetPath: 'missing.webp',
   }))
-  // 目录名与 pet.json id 不一致：跳过（URL 按目录名寻址）。
+  // URL은 디렉터리 이름을 사용하므로 pet.json ID와 디렉터리 이름이 다르면 건너뛴다.
   writeSkin(join(skinsRoot, 'renamed'), { id: 'other-id' })
-  // 隐藏目录忽略。
+  // 숨김 디렉터리는 건너뛴다.
   writeSkin(join(skinsRoot, '.staging'))
 
   assert.deepEqual(listSkins(skinsRoot).map(skin => skin.id), [

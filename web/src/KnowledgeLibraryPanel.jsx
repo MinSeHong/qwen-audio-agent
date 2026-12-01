@@ -2,15 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { t } from './i18n.js'
 import { gatewayFetch } from './gateway-transport.js'
 
-// 资料库面板：把本机的手册 / 规章 / 教材交给助手。
+// 자료실에서 로컬 매뉴얼, 규정, 교재를 어시스턴트에 추가한다.
 //
-// 入口是「一条本机路径」而不是上传文件，有两个原因：
-//   · 这是本地服务，文件本来就在盘上，复制一份比经 base64 中转再落盘简单得多；
-//   · 浏览器的 <input type="file"> 拿不到完整路径，File 对象只有 name。
-//     所以「点按钮选文件」在网页里做不到 —— 那是浏览器的安全限制。
-//     Electron 可以用原生对话框拿到真实路径，日后再作为增强补上。
+// 로컬 서비스가 디스크의 파일을 직접 읽으므로 파일 경로를 입력받는다. 브라우저 파일 선택기는 전체 경로를 제공하지 않는다. Electron에서는 네이티브 파일 선택기를 사용할 수 있다.
 //
-// 入库统一是异步操作；Provider 可以直接收录文本，也可以在内部转换复杂文档。
+// 문서는 비동기로 추가한다. 제공자가 텍스트를 바로 수집하거나 복합 문서를 먼저 변환한다.
 
 const POLL_INTERVAL_MS = 2000
 
@@ -27,9 +23,9 @@ export default function KnowledgeLibraryPanel({ onClose, getTask }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  // 正在入库的文件：{ taskId, filename }
+  // 자료실에 추가하는 중인 파일의 taskId와 파일 이름을 저장한다.
   const [converting, setConverting] = useState([])
-  // 功能没开时给一句明确的说明，而不是让面板空着让人以为坏了
+  // 기능이 꺼져 있으면 패널에 해당 상태를 표시한다.
   const [disabled, setDisabled] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -50,7 +46,7 @@ export default function KnowledgeLibraryPanel({ onClose, getTask }) {
 
   useEffect(() => { refresh() }, [refresh])
 
-  // 轮询后台转换。转换完成时由服务端负责收录，所以这里只要刷新列表即可。
+  // 변환 상태를 주기적으로 확인한다. 변환을 마친 파일은 서버가 등록하므로 목록만 갱신한다.
   useEffect(() => {
     if (!converting.length) return undefined
     const timer = setInterval(async () => {

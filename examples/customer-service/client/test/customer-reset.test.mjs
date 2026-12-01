@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
+import { createExampleTranslator } from '../../../browser-i18n.mjs'
 import { createServer } from 'node:http'
 import { resetCustomer } from '../customer-reset.mjs'
 import { createClientServer } from '../server.mjs'
@@ -72,6 +73,7 @@ test('客户页重置成功后才切换对话并重连；失败时暂停通话�
     let connections = 0
     const storage = new Map()
     const sandbox = {
+      ui: createExampleTranslator({}),
       $: id => { if (!elements.has(id)) elements.set(id, {}); return elements.get(id) },
       customerResetting: false, voiceRequest: 0, voiceWanted: true, mic: { stop() {} },
       playback: { close() {} }, reconnecting: false, reconnectTimer: null, socket: null,

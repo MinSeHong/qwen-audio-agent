@@ -195,7 +195,8 @@ export function bindOrbShell({
 
   if (onQuit) {
     on(ORB_CHANNELS.quit, event => {
-      // 「关闭」只向宿主请求退出；本模块绝不自行销毁窗口或结束进程。
+      // 닫기는 호스트에 종료를 요청한다.
+      // 창과 프로세스의 수명은 호스트가 관리한다.
       if (fromOrbWindow(event)) onQuit()
     })
   }

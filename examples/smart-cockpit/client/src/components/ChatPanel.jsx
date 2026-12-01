@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react'
 import { displayToolName } from '../projections/tool-call-debug'
 
@@ -12,61 +13,61 @@ function formatArgs(args) {
 }
 
 const TOOL_TAGS = {
-  vehicle_location_query: { label: '位置查询', cls: 'tag-car' },
-  vehicle_state_query: { label: '车况查询', cls: 'tag-car' },
-  vehicle_climate_control: { label: '空调控制', cls: 'tag-car' },
-  vehicle_temperature_control: { label: '温度控制', cls: 'tag-car' },
-  vehicle_window_control: { label: '车窗控制', cls: 'tag-car' },
-  vehicle_sunroof_control: { label: '天窗控制', cls: 'tag-car' },
-  vehicle_closure_control: { label: '开闭件控制', cls: 'tag-car' },
-  vehicle_comfort_control: { label: '舒适控制', cls: 'tag-car' },
-  vehicle_light_control: { label: '灯光控制', cls: 'tag-car' },
-  vehicle_sound_control: { label: '声音控制', cls: 'tag-car' },
-  vehicle_charging_control: { label: '充电控制', cls: 'tag-car' },
-  navigation_start: { label: '开始导航', cls: 'tag-nav' },
-  navigation_route_query: { label: '路线查询', cls: 'tag-nav' },
-  navigation_stop: { label: '停止导航', cls: 'tag-nav' },
-  navigation_add_waypoint: { label: '增加途经点', cls: 'tag-nav' },
-  navigation_remove_waypoint: { label: '删除途经点', cls: 'tag-nav' },
-  navigation_change_destination: { label: '变更目的地', cls: 'tag-nav' },
-  navigation_set_route_strategy: { label: '路线偏好', cls: 'tag-nav' },
-  navigation_search_place: { label: '地点搜索', cls: 'tag-nav' },
-  navigation_to_favorite: { label: '常用地点导航', cls: 'tag-nav' },
-  navigation_set_favorite: { label: '设置常用地点', cls: 'tag-nav' },
-  navigation_set_voice: { label: '导航播报', cls: 'tag-nav' },
-  navigation_set_view: { label: '导航视图', cls: 'tag-nav' },
-  maps_geo: { label: '地理编码', cls: 'tag-nav' },
-  maps_text_search: { label: '地点搜索', cls: 'tag-nav' },
-  maps_search_detail: { label: '地点详情', cls: 'tag-nav' },
-  maps_direction_driving: { label: '驾车路线', cls: 'tag-nav' },
-  maps_distance: { label: '距离测量', cls: 'tag-nav' },
-  music_state_query: { label: '音乐状态', cls: 'tag-music' },
-  music_play: { label: '音乐播放', cls: 'tag-music' },
-  music_toggle_playback: { label: '播放切换', cls: 'tag-music' },
-  music_pause: { label: '音乐暂停', cls: 'tag-music' },
-  music_next: { label: '下一首', cls: 'tag-music' },
-  music_previous: { label: '上一首', cls: 'tag-music' },
-  music_volume_control: { label: '音乐音量', cls: 'tag-music' },
-  music_source_control: { label: '媒体来源', cls: 'tag-music' },
-  music_favorite_control: { label: '音乐收藏', cls: 'tag-music' },
-  music_search: { label: '音乐搜索', cls: 'tag-music' },
-  memory: { label: '记忆', cls: 'tag-skill' },
-  flashbuy: { label: '闪购', cls: 'tag-skill' },
-  weather: { label: '天气', cls: 'tag-nav' },
-  web_search: { label: '联网查询', cls: 'tag-skill' },
+  vehicle_location_query: { label: ui('位置查询'), cls: 'tag-car' },
+  vehicle_state_query: { label: ui('车况查询'), cls: 'tag-car' },
+  vehicle_climate_control: { label: ui('空调控制'), cls: 'tag-car' },
+  vehicle_temperature_control: { label: ui('温度控制'), cls: 'tag-car' },
+  vehicle_window_control: { label: ui('车窗控制'), cls: 'tag-car' },
+  vehicle_sunroof_control: { label: ui('天窗控制'), cls: 'tag-car' },
+  vehicle_closure_control: { label: ui('开闭件控制'), cls: 'tag-car' },
+  vehicle_comfort_control: { label: ui('舒适控制'), cls: 'tag-car' },
+  vehicle_light_control: { label: ui('灯光控制'), cls: 'tag-car' },
+  vehicle_sound_control: { label: ui('声音控制'), cls: 'tag-car' },
+  vehicle_charging_control: { label: ui('充电控制'), cls: 'tag-car' },
+  navigation_start: { label: ui('开始导航'), cls: 'tag-nav' },
+  navigation_route_query: { label: ui('路线查询'), cls: 'tag-nav' },
+  navigation_stop: { label: ui('停止导航'), cls: 'tag-nav' },
+  navigation_add_waypoint: { label: ui('增加途经点'), cls: 'tag-nav' },
+  navigation_remove_waypoint: { label: ui('删除途经点'), cls: 'tag-nav' },
+  navigation_change_destination: { label: ui('变更目的地'), cls: 'tag-nav' },
+  navigation_set_route_strategy: { label: ui('路线偏好'), cls: 'tag-nav' },
+  navigation_search_place: { label: ui('地点搜索'), cls: 'tag-nav' },
+  navigation_to_favorite: { label: ui('常用地点导航'), cls: 'tag-nav' },
+  navigation_set_favorite: { label: ui('设置常用地点'), cls: 'tag-nav' },
+  navigation_set_voice: { label: ui('导航播报'), cls: 'tag-nav' },
+  navigation_set_view: { label: ui('导航视图'), cls: 'tag-nav' },
+  maps_geo: { label: ui('地理编码'), cls: 'tag-nav' },
+  maps_text_search: { label: ui('地点搜索'), cls: 'tag-nav' },
+  maps_search_detail: { label: ui('地点详情'), cls: 'tag-nav' },
+  maps_direction_driving: { label: ui('驾车路线'), cls: 'tag-nav' },
+  maps_distance: { label: ui('距离测量'), cls: 'tag-nav' },
+  music_state_query: { label: ui('音乐状态'), cls: 'tag-music' },
+  music_play: { label: ui('音乐播放'), cls: 'tag-music' },
+  music_toggle_playback: { label: ui('播放切换'), cls: 'tag-music' },
+  music_pause: { label: ui('音乐暂停'), cls: 'tag-music' },
+  music_next: { label: ui('下一首'), cls: 'tag-music' },
+  music_previous: { label: ui('上一首'), cls: 'tag-music' },
+  music_volume_control: { label: ui('音乐音量'), cls: 'tag-music' },
+  music_source_control: { label: ui('媒体来源'), cls: 'tag-music' },
+  music_favorite_control: { label: ui('音乐收藏'), cls: 'tag-music' },
+  music_search: { label: ui('音乐搜索'), cls: 'tag-music' },
+  memory: { label: ui('记忆'), cls: 'tag-skill' },
+  flashbuy: { label: ui('闪购'), cls: 'tag-skill' },
+  weather: { label: ui('天气'), cls: 'tag-nav' },
+  web_search: { label: ui('联网查询'), cls: 'tag-skill' },
 }
 
 function progressTag(progress) {
-  if (progress.domain === 'flashbuy') return { label: '闪购', cls: 'tag-skill' }
-  if (progress.domain === 'weather') return { label: '天气', cls: 'tag-nav' }
-  if (progress.domain === 'web_search') return { label: '联网', cls: 'tag-skill' }
-  return { label: '导航', cls: 'tag-nav' }
+  if (progress.domain === 'flashbuy') return { label: ui('闪购'), cls: 'tag-skill' }
+  if (progress.domain === 'weather') return { label: ui('天气'), cls: 'tag-nav' }
+  if (progress.domain === 'web_search') return { label: ui('联网'), cls: 'tag-skill' }
+  return { label: ui('导航'), cls: 'tag-nav' }
 }
 
 function surfaceTag(call) {
   return call.surface === 'backend'
-    ? { label: '后台', cls: 'tag-backend' }
-    : { label: '前台', cls: 'tag-frontend' }
+    ? { label: ui('后台'), cls: 'tag-backend' }
+    : { label: ui('前台'), cls: 'tag-frontend' }
 }
 
 function getDefaultPosition(panel) {
@@ -186,7 +187,7 @@ export default function ChatPanel({
       ...(accepted ? [] : [{
         id: crypto.randomUUID(),
         role: 'assistant',
-        content: '对话中控尚未连接，请稍后再试。',
+        content: ui('对话中控尚未连接，请稍后再试。'),
       }]),
     ])
     setInput('')
@@ -210,14 +211,14 @@ export default function ChatPanel({
       }}
     >
       <div className="chat-header" onPointerDown={handleDragStart}>
-        <span className="chat-title">Qwen Audio Agent Smart Cockpit · 调试</span>
+        <span className="chat-title">{ui("Qwen Audio Agent Smart Cockpit · 调试")}</span>
         <div className="chat-header-actions">
           <button
             className="chat-clear"
             onClick={onClear}
             onPointerDown={event => event.stopPropagation()}
-            aria-label="清空"
-            title="清空"
+            aria-label={ui("清空")}
+            title={ui("清空")}
           >
             <svg className="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 7h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -229,7 +230,7 @@ export default function ChatPanel({
             className="chat-close"
             onClick={onClose}
             onPointerDown={event => event.stopPropagation()}
-            aria-label="关闭"
+            aria-label={ui("关闭")}
           >
             <svg className="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -239,14 +240,14 @@ export default function ChatPanel({
       </div>
       <div className="chat-messages" ref={listRef}>
         {messages.length === 0 && (
-          <div className="chat-empty">输入消息开始对话</div>
+          <div className="chat-empty">{ui("输入消息开始对话")}</div>
         )}
         {messages.map((msg, i) => (
           <div key={msg.id || i} className="chat-msg-group">
             {msg.thinking && (
               <details className={`thinking-block ${!msg.thinkingMs ? 'is-thinking' : ''}`}>
                 <summary className="thinking-summary">
-                  {msg.thinkingMs ? `思考 · ${(msg.thinkingMs / 1000).toFixed(1)}s` : '思考中...'}
+                  {msg.thinkingMs ? ui`思考 · ${(msg.thinkingMs / 1000).toFixed(1)}s` : ui('思考中...')}
                 </summary>
                 <div className="thinking-content">{msg.thinking}</div>
               </details>
@@ -280,7 +281,7 @@ export default function ChatPanel({
                   )
                 })}
                 <div className="debug-summary">
-                  {msg.debug.rounds}轮 · {msg.debug.usage?.total_tokens || 0} tokens · {msg.debug.duration_ms}ms
+                  {msg.debug.rounds}{ui("轮 ·")} {msg.debug.usage?.total_tokens || 0} tokens · {msg.debug.duration_ms}ms
                 </div>
               </div>
             )}
@@ -295,7 +296,7 @@ export default function ChatPanel({
       </div>
       {voiceActive ? (
         <div className="chat-input-area chat-input-voice-hint">
-          <span>语音模式中，请通过麦克风交互</span>
+          <span>{ui("语音模式中，请通过麦克风交互")}</span>
         </div>
       ) : (
         <div className="chat-input-area">
@@ -305,7 +306,7 @@ export default function ChatPanel({
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="输入消息..."
+              placeholder={ui("输入消息...")}
             />
             <button className="chat-send" onClick={sendMessage} disabled={!input.trim()}>
               <svg className="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">

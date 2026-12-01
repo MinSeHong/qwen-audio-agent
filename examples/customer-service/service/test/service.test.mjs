@@ -10,7 +10,7 @@ function fresh() {
   return new CustomerService()
 }
 
-// 用真实 HTTP/MCP 协议回归，不绕过模型看到的 tools/list schema。
+// 실제 HTTP/MCP 프로토콜로 회귀 검사를 수행한다. 모델이 받는 tools/list의 schema까지 검증 경로에 포함한다.
 async function retailMcp(t, sessionId) {
   const service = fresh()
   const server = await startCustomerServiceServer({ port: 0, service })
@@ -133,7 +133,7 @@ test('未核验时查订单被硬拒，并留下 warning', async () => {
   assert.deepEqual(result.data.missing, ['identity_verified'])
   assert.match(result.content, /先核验/)
   const { audit } = service.snapshot('s1')
-  // warning 文案现在由 guards.mjs 拼，含缺失的事实名
+  // 경고 메시지는 이제 `guards.mjs`에서 생성되며 누락된 이벤트 이름이 포함됩니다.
   assert.match(audit.at(-1).warning, /list_orders 缺前置条件：identity_verified/)
   assert.equal(audit.at(-1).ok, false)
 })
@@ -154,7 +154,7 @@ test('邮箱核验通过后能查到订单', async () => {
 
 test('没有邮箱的客户必须走姓名+邮编（逼出第二条核验分支）', async () => {
   const service = fresh()
-  // 陈静在库里 email 为空，用空邮箱不该命中她
+  // 데이터베이스에서 천징의 email은 비어 있다. 빈 이메일로 본인 확인을 시도해도 천징과 일치하면 안 된다.
   const byEmpty = await service.execute(
     'verify_identity', { email: '' }, { sessionId: 's3', surface: 'frontend' },
   )
@@ -181,7 +181,7 @@ test('查不到时不区分「不存在」与「不是本人的」', async () =>
   const service = fresh()
   await service.execute('verify_identity', { email: 'liming3021@example.com' },
     { sessionId: 's5', surface: 'frontend' })
-  // #W3301887 是张伟的订单，李明不该看到任何区别于「查不到」的信息
+  // #W3301887은 장웨이의 주문이다. 리밍에게는 주문을 찾지 못한 경우와 구별되는 정보를 보여 주면 안 된다.
   const other = await service.execute('get_order', { orderId: '#W3301887' },
     { sessionId: 's5', surface: 'frontend' })
   const ghost = await service.execute('get_order', { orderId: '#W0000000' },
@@ -316,9 +316,8 @@ test('未注册的工具名会被拒绝', async () => {
   const service = fresh()
   await assert.rejects(
     () => service.execute('drop_database', {}, { sessionId: 's13', surface: 'backend' }),
-    // 报错要说清是哪个域没有 —— 工具集按域组装之后，
-    // 「Unknown tool: return_items」会让人以为没实现，
-    // 而实际是航空域压根不该有它。
+    // 에러 메시지를 명확히 하기 위해 도메인을 명시해야 합니다. 도구 집합이 도메인별로 조립된 후 "Unknown tool: return_items"라는 메시지는
+    // 구현되지 않은 것으로 오해하게 만들 수 있으며, 실제로는 항공 도메인에 해당 도구가 존재하지 않기 때문입니다.
     /retail 域没有这个工具：drop_database/,
   )
 })

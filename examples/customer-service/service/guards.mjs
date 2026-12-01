@@ -1,15 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { evaluate, validateTable } from './decision-table.mjs'
 
-// guards.json 的加载与求值入口。executor 通过它做判定 ——
-// 这是「管理员改了配置会真的改变行为」的落点。
+// `guards.json` 파일의 로드 및 평가 진입점입니다. executor가 이를 통해 판정합니다 — 이는 "관리자가 설정을 변경하면 실제 동작이 달라진다"는
+// 논리가 구현되는 핵심 지점입니다.
 //
-// 【设计上最要紧的一条：漏声明要缺省放行】
-// 前几轮曾论证「不做工具级状态机」，理由是前置条件随场景变、硬编码会把
-// 场景差异写进工具定义，而且枚举不全时那个场景就不能用了。
-// 配置化解决了前两点；第三点靠这条缺省行为解决 ——
-// 没在 preconditions 里声明的工具照常执行，只是少一道保护。
-// 于是「枚举不全」从「功能缺失」退化成「保护缺失」，代价可接受。
+// 설계상 가장 중요한 규칙: 누락된 선언은 기본값으로 허용한다. 이전 라운드에서 '도구 레벨 상태 머신'을 하지 않는 것이 타당함을 논증했는데, 그 이유는 사전
+// 조건이 시나리오마다 달라서 하드코딩하면 도구 정의에 시나리오 차이가 고정되어버리고, 열거가 불완전할 경우 해당 시나리오를 사용할 수 없기 때문이다. 구성화가 앞의
+// 두 문제를 해결했고, 세 번째 문제는 이 기본값 행위로 해결한다 — preconditions에 선언되지 않은 도구는 여전히 실행되지만 보호 단계 하나가 줄어든다.
+// 따라서 '열거 불완전'은 '기능 부재'에서 '보호 부재'로 퇴화되어 수용 가능한 비용이 된다.
 
 const GUARD_FILES = Object.freeze({
   retail: new URL('../domains/retail/guards.json', import.meta.url),
@@ -25,13 +23,12 @@ const EMPTY = Object.freeze({
   thresholds: Object.freeze({}),
 })
 
-// 不缓存：配置台应用 guards.json 后，下一次工具调用必须立刻看到新规则。
-// 文件只有几 KB，一通电话读几次的成本远小于「界面显示应用成功，实际仍跑旧规则」的风险。
-// 配置台使用原子 rename 写文件，因此这里不会读到半份 JSON。
+// 캐싱 비활성화: guards.json 설정 후 다음 도구 호출 시 즉시 새 규칙이 반영됩니다. 파일 크기가 몇 KB 수준이므로, 한 번 읽는 비용보다
+// '인터페이스에는 성공 표시되지만 실제로는 이전 규칙이 실행되는' 위험이 훨씬 큽니다. 설정 대시보드는 원자적 rename를 통해 파일을 작성하므로, 여기서는 반쪽
+// JSON을 읽을 일이 없습니다.
 
-// 下划线开头的键是注释，不是配置项。JSON 不支持注释，而这些文件是给人读、
-// 给人改的 —— 每张表旁边说明「为什么这么排」比另开一份文档有用。
-// 约定成 _ 前缀而不是别的：JSON Schema 生态里这是惯例。
+// - 접두사 `_`가 붙은 키는 주석이며 설정 항목이 아닙니다. JSON은 주석을 지원하지 않지만, 이 파일들은 사람이 읽고 수정하는 것이므로 각 테이블 옆에 "왜
+// 이렇게 정렬했는지"를 설명하는 것이 별도의 문서보다 유용합니다. _ 접두사를 사용하는 것은 JSON Schema 생태계에서 통용되는 관례입니다.
 function isComment(key) {
   return key.startsWith('_')
 }
@@ -53,8 +50,8 @@ export function loadGuardsFrom(url, domain) {
     throw new Error(`guards.json for ${domain} is not valid JSON: ${error.message}`)
   }
   const decisions = withoutComments(parsed.decisions)
-  // 【装载时就校验每张表】否则一张缺兜底行的表要等到某个未覆盖的输入
-  // 走到它才炸，而那时已经在通话中了。
+  // 각 테이블을 로딩 시점에 검증합니다. 그렇지 않으면, 덮어쓰지 않은 입력이 해당 테이블에 도달할 때까지 결여된 기본 행이 발견되지 않아 호출 중 오류가 발생할 수
+  // 있습니다.
   for (const [name, table] of Object.entries(decisions)) {
     validateTable(table, `${domain}.${name}`)
   }
@@ -73,11 +70,11 @@ export function loadGuards(domain) {
   return url ? loadGuardsFrom(url, domain) : EMPTY
 }
 
-// 兼容旧调用。loadGuards 已改成每次读文件，所以这里不需要做事。
+// 기존 호출 호환성 유지. loadGuards가 이제 매번 파일을 읽도록 변경되었으므로, 여기서는 별도의 작업이 필요 없습니다.
 export function clearGuardCache() {}
 
-// 会话里已经成立的事实。preconditions 里的 requires 就是从这些名字里取。
-// 【名字要稳定】它们出现在 guards.json 里，改名等于让所有已有配置失效。
+// 회의에서 이미 확정된 사실들입니다. preconditions의 requires는 이 이름들 중 선택하여 설정합니다.
+// 이름은 안정적이어야 합니다. guards.json에 정의되어 있으므로 이름을 변경하면 기존 모든 설정이 무효화됩니다.
 export function sessionFacts(session) {
   return {
     identity_verified: Boolean(session.identity?.verified),
@@ -87,7 +84,7 @@ export function sessionFacts(session) {
 
 export function checkPreconditions(guards, tool, session) {
   const rule = guards.preconditions?.[tool]
-  // 没声明 = 不拦。见文件头那段说明。
+  // 선언하지 않은 항목은 차단하지 않는다. 파일 상단의 설명을 참고한다.
   if (!rule) return { ok: true }
   const facts = sessionFacts(session)
   const missing = (rule.requires || []).filter(fact => !facts[fact])
@@ -95,8 +92,8 @@ export function checkPreconditions(guards, tool, session) {
   return {
     ok: false,
     missing,
-    // onMissing 目前只有 refuse 一种。留这个字段是因为「记警告但放行」
-    // 是个真实可能的选项 —— 只读工具在某些场景下也许允许先查后核。
+    // `onMissing` 필드는 현재 `refuse`만 지원합니다. 이 필드를 유지한 이유는 "경고 기록 후 통과"가 실제 가능한 옵션이기 때문입니다. 읽기 전용
+    // 도구는 특정 시나리오에서 먼저 조회하고 나중에 검증하는 방식을 허용할 수 있습니다.
     action: rule.onMissing || 'refuse',
     message: rule.message || `需要先满足 ${missing.join('、')} 才能执行 ${tool}。`,
     policyLine: rule.policyLine ?? null,
@@ -106,8 +103,8 @@ export function checkPreconditions(guards, tool, session) {
 export function decide(guards, name, inputs) {
   const table = guards.decisions?.[name]
   if (!table) {
-    // 决策表缺失时不能默默放行 —— 那等于把「资格判定」这一步删掉。
-    // 返回 unavailable 让调用方明确处理（通常是转人工）。
+    // 결정 표가 누락되었을 때 무조건 통과시키면 안 됩니다. 이는 '자격 판단' 단계를 삭제하는 것과 같습니다. unavailable를 반환하여 호출자가 명시적으로
+    // 처리할 수 있도록 하세요(보통은 인공 개입으로 전환).
     return { available: false, outcome: null, reason: `没有配置 ${name} 决策表` }
   }
   const result = evaluate(table, inputs, `${guards.domain}.${name}`)
@@ -126,8 +123,8 @@ export function enumValues(guards, name) {
   return Array.isArray(values) ? values : null
 }
 
-// 单值阈值（行李费、保险费、免费退窗口）不值得各开一张决策表。
-// 拉不到时返回 fallback 而不是抛错：缺一个费率不应该让整通电话停掉。
+// 단일 값 임계값 (수하물 요금, 보험료, 무료 환불 창구)에 대해 각각 별도의 의사결정표를 생성할 필요는 없습니다. 값을 찾을 수 없을 때는 예외를 던지는 대신
+// fallback을 반환해야 합니다: 하나의 요금 정보가 없더라도 전체 통화 연결이 끊기지 않아야 합니다.
 export function threshold(guards, name, fallback = null) {
   const value = guards.thresholds?.[name]
   return typeof value === 'number' ? value : fallback

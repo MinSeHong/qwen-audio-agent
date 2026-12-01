@@ -439,7 +439,7 @@ test('desktop installed-only mode disables every npx fallback', () => {
     QWEN_AUDIO_AGENT_BACKEND_MODEL: 'qwen3.7-max',
   }
 
-  // 未安装时不再走百炼自动部署，直接报告未安装
+  // 설치되지 않았을 때 Bailian 자동 배포를 거치지 않고 바로 설치되지 않음을 보고합니다.
   const missingOpenCode = inspector({
     backend: 'opencode',
     env,
@@ -449,7 +449,7 @@ test('desktop installed-only mode disables every npx fallback', () => {
   assert.match(missingOpenCode.issues[0], /未找到 OpenCode/)
   assert.doesNotMatch(missingOpenCode.issues[0], /自动部署/)
 
-  // 版本过低时不再 npx 回退，报告版本不兼容
+  // 버전이 낮으면 npx로 자동 회귀하지 않고 버전 불일치를 보고합니다.
   const legacyOpenCode = inspector({
     backend: 'opencode',
     env,
@@ -459,7 +459,7 @@ test('desktop installed-only mode disables every npx fallback', () => {
   assert.equal(legacyOpenCode.ready, false)
   assert.match(legacyOpenCode.issues[0], /低于最低版本/)
 
-  // 缺少 ACP Adapter 时不再 npx 回退，提示手动安装
+  // ACP Adapter가 누락되면 npx로 자동 회귀하지 않고 수동 설치를 안내합니다.
   const claude = inspector({
     backend: 'claude',
     env,
@@ -468,7 +468,7 @@ test('desktop installed-only mode disables every npx fallback', () => {
   assert.equal(claude.ready, false)
   assert.match(claude.issues[0], /桌面版需先手动安装/)
 
-  // package 模式同样被拒绝
+  // package 모드는 또한 거부됩니다.
   const packageMode = inspector({
     backend: 'claude',
     env: { ...env, CLAUDE_CODE_ACP_RUNTIME: 'package' },
@@ -477,7 +477,7 @@ test('desktop installed-only mode disables every npx fallback', () => {
   assert.equal(packageMode.ready, false)
   assert.match(packageMode.issues[0], /桌面版需先安装 ACP Adapter/)
 
-  // 已安装的组件不受影响
+  // 설치된 컴포넌트는 영향을 받지 않습니다.
   const installed = inspector({
     backend: 'claude',
     env,

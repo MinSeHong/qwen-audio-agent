@@ -150,8 +150,8 @@ test('expects the effective full mode for always-full backends like Pi', () => {
       model: null,
     },
   })
-  // Gateway 与桌面都把 Pi 归一化为真实生效的 full：未显式配置权限模式时
-  // 健康状态上报 full 必须判定兼容，上报 native 反而是异常。
+  // 게이트웨이와 데스크톱 모두 Pi의 기본 권한 모드를 full로 정규화한다.
+  // 명시적으로 설정하지 않았다면 full은 호환되고 native는 호환되지 않는다.
   assert.deepEqual(desktopGatewayCompatibility(piHealth('full'), env), {
     compatible: true,
     code: '',
@@ -515,8 +515,8 @@ test('desktop Gateway resolves legacy settings after selecting the fallback prov
 })
 
 test('macOS desktop PATH inherits the expanded process PATH plus common locations', () => {
-  // 主进程入口的 expandProcessPath 已把登录 shell PATH 合入 process.env
-  // （此处用 /custom/bin 模拟），这里只叠加常见安装目录，不再调用 shell。
+  // 주 프로세스의 expandProcessPath가 로그인 셸의 PATH를 process.env에 이미 병합했다.
+  // /custom/bin으로 그 상태를 재현하고 셸 호출 없이 일반 설치 경로만 추가하는지 확인한다.
   const path = desktopExecutablePath({
     env: {
       PATH: '/custom/bin:/usr/bin',

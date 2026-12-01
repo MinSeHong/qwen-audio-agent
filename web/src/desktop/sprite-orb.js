@@ -1,6 +1,6 @@
-// 精灵皮肤动画模型：基础图集对齐 Codex Pet，pet.json 可用
-// animations.{name}.{frames,fps} 精确描述生成式皮肤的有效帧。
-// 动画生命周期由悬浮球状态机控制，皮肤不能通过 loop/fallback 改写。
+import { t } from '../i18n.js'
+
+// 기본 스프라이트 시트는 Codex Pet 형식을 따른다. pet.json의 animations.{name}.{frames,fps}로 스킨의 유효 프레임과 재생 속도를 지정한다. 재생 주기는 플로팅 버튼의 상태 머신이 정한다.
 
 const DEFAULT_COLUMNS = 8
 const DEFAULT_FRAME_WIDTH = 192
@@ -54,9 +54,7 @@ export function defaultAnimations() {
   }
 }
 
-// 业务表现状态与单次事件只在这里映射到 Codex Pet 的九条标准轨道。
-// mode 决定播放生命周期；blocksCues 保证启动、唤醒和实时交互不会被
-// 较早排队的单次事件覆盖。皮肤资源只定义帧，不参与业务状态仲裁。
+// 표시 상태와 단발성 이벤트를 Codex Pet의 아홉 트랙에 매핑한다. mode는 재생 주기를 정하고 blocksCues는 먼저 대기하던 이벤트가 시작, 깨우기, 대화를 덮어쓰지 못하게 한다. 스킨은 프레임만 정의한다.
 export const PET_STATE_ANIMATION_POLICY = Object.freeze({
   idle: { name: 'idle', mode: 'loop' },
   connecting: { name: 'idle', mode: 'loop' },
@@ -91,7 +89,7 @@ export function spriteAnimationEventForGatewayEvent(event = {}) {
   return null
 }
 
-// 状态由 orb-presentation.js 的仲裁器产出。未知状态始终安全回退 idle。
+// orb-presentation.js가 표시 상태를 결정하며 알 수 없는 상태는 idle로 처리한다.
 export function spriteAnimationForOrbState({
   state,
   baseAnimation = 'idle',
@@ -172,19 +170,18 @@ export function frameRect(geometry, spriteIndex) {
   }
 }
 
-// 合并 pet.json 可选 animations 覆盖与默认轨道表。皮肤只控制有效帧与
-// 帧率；旧清单里的 loop/fallback 会被有意忽略。
+// pet.json의 animations 설정으로 기본 트랙의 프레임과 재생 속도를 재정의한다. 이전 형식의 loop와 fallback은 무시한다.
 export function resolveAnimations(manifest = {}, frameCount = 0) {
   const animations = defaultAnimations()
   const specs = manifest.animations
   if (specs && typeof specs === 'object' && !Array.isArray(specs)) {
     for (const [name, spec] of Object.entries(specs)) {
       if (!spec || !Array.isArray(spec.frames) || spec.frames.length === 0) {
-        throw new Error(`皮肤动画 ${name} 至少要包含一帧`)
+        throw new Error(t('皮肤动画 {name} 至少要包含一帧', { name }))
       }
       const fps = spec.fps === undefined ? DEFAULT_FPS : spec.fps
       if (!Number.isFinite(fps) || fps <= 0 || fps > MAX_FPS) {
-        throw new Error(`皮肤动画 ${name} 的 fps 非法`)
+        throw new Error(t('皮肤动画 {name} 的 fps 非法', { name }))
       }
       const durationMs = 1000 / fps
       animations[name] = {
@@ -201,7 +198,7 @@ export function resolveAnimations(manifest = {}, frameCount = 0) {
         || frame.spriteIndex < 0
         || frame.spriteIndex >= frameCount
       ) {
-        throw new Error(`皮肤动画 ${name} 引用了越界的帧索引`)
+        throw new Error(t('皮肤动画 {name} 引用了越界的帧索引', { name }))
       }
     }
   }
@@ -212,9 +209,7 @@ function totalDuration(animation) {
   return animation.frames.reduce((sum, frame) => sum + frame.durationMs, 0)
 }
 
-// 无状态帧解析（仿 Codex current_animation_frame）：由动画开始至今的
-// elapsed 算当前帧与到下一帧的延时。one-shot 播完返回 null，由调用方
-// 切到 fallback 轨道。
+// Codex의 current_animation_frame처럼 시작 후 경과 시간으로 현재 프레임과 다음 프레임까지의 지연을 계산한다. 단발성 재생이 끝나면 null을 반환하고 호출자가 대체 트랙으로 전환한다.
 export function frameAtElapsed(animation, elapsedMs) {
   const total = totalDuration(animation)
   if (total <= 0) return null

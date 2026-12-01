@@ -16,9 +16,8 @@ test('PORT=0 binds a random port and reports the origin to the parent host', asy
   process.env.PORT = '0'
   process.env.QWEN_AUDIO_REALTIME_PROVIDER = 'dashscope'
   process.env.QWAUDIO_CONFIG_DIR = configDirectory
-  // 测试导入的是真实配置与引导流程：本地 .env 若配置了后台 Agent，
-  // 引导会拉起常驻后台进程使事件循环无法退出。强制前端独跑模式，
-  // 保持测试与环境无关。
+  // 이 테스트는 실제 설정과 초기화 절차를 불러온다. 로컬 .env에서 백엔드 Agent를 설정하면 상주 프로세스가 시작돼 이벤트 루프가 끝나지 않을 수 있다.
+  // 프런트엔드만 실행해 테스트가 환경에 의존하지 않도록 한다.
   process.env.AGENT_PROTOCOL = 'none'
   process.env.QWEN_AUDIO_REALTIME_API_KEY = 'health-secret-api-key'
   process.env.QWEN_AUDIO_REALTIME_URL = (

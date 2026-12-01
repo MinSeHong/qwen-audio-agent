@@ -1,3 +1,5 @@
+import { t } from '../i18n.js'
+
 import { useEffect, useRef, useState } from 'react'
 import {
   frameAtElapsed,
@@ -7,9 +9,7 @@ import {
   spriteGeometry,
 } from './sprite-orb.js'
 
-// 精灵皮肤渲染器：从同源 skins/<id>/ 加载 Codex pet 包，canvas 直接
-// 从整张 spritesheet 裁帧绘制。状态机与窗口交互都在组件外层，
-// 这里只负责把共享的语音状态翻译成精灵动画。
+// 같은 출처의 skins/<id>/에서 Codex 펫 스킨을 불러와 스프라이트 시트의 프레임을 캔버스에 그린다. 상태 및 창 제어는 상위 컴포넌트가 맡고 여기서는 음성 상태에 맞는 애니메이션을 재생한다.
 export default function DesktopSpriteOrb({
   skin,
   state,
@@ -35,12 +35,12 @@ export default function DesktopSpriteOrb({
     }
     fetch(`skins/${encodeURIComponent(skin)}/pet.json`)
       .then(response => {
-        if (!response.ok) throw new Error(`皮肤 ${skin} 不存在`)
+        if (!response.ok) throw new Error(t('皮肤 {skin} 不存在', { skin }))
         return response.json()
       })
       .then(manifest => {
         const geometry = spriteGeometry(manifest)
-        if (!geometry) throw new Error(`皮肤 ${skin} 的网格定义非法`)
+        if (!geometry) throw new Error(t('皮肤 {skin} 的网格定义非法', { skin }))
         const animations = resolveAnimations(manifest, geometry.frameCount)
         const spritesheet = String(
           manifest.spritesheetPath || 'spritesheet.webp',
@@ -53,12 +53,12 @@ export default function DesktopSpriteOrb({
             image.naturalWidth !== geometry.width * geometry.columns
             || image.naturalHeight !== geometry.height * geometry.rows
           ) {
-            fail(new Error(`皮肤 ${skin} 的贴图尺寸与网格不符`))
+            fail(new Error(t('皮肤 {skin} 的贴图尺寸与网格不符', { skin })))
             return
           }
           setAssets({ image, geometry, animations })
         }
-        image.onerror = () => fail(new Error(`皮肤 ${skin} 的贴图加载失败`))
+        image.onerror = () => fail(new Error(t('皮肤 {skin} 的贴图加载失败', { skin })))
         image.src = `skins/${encodeURIComponent(skin)}/${spritesheet}`
       })
       .catch(fail)

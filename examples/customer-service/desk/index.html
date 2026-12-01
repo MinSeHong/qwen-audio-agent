@@ -72,6 +72,11 @@
 </main>
 
 <script type="module">
+import { createExampleTranslator, localizeExamplePage } from "/browser-i18n.mjs"
+import korean from "/ko.mjs"
+const ui = createExampleTranslator(korean)
+localizeExamplePage(ui)
+
 const $ = id => document.getElementById(id)
 const el = (tag, cls, html) => {
   const node = document.createElement(tag)
@@ -83,11 +88,10 @@ const esc = value => String(value ?? '').replace(/[&<>"]/g,
   ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
 
 const SESSION = new URLSearchParams(location.search).get('sessionId') || 'default'
-const DOMAIN_TEXT = { retail: '零售', airline: '航空' }
+const DOMAIN_TEXT = { retail: ui('零售'), airline: ui('航空') }
 
-// 【这一页只读，不回复客户】
-// 回复要接回语音会话，那需要「人接管语音通道」的机制 —— 不在这个 demo 里。
-// 「接手」按钮只是让坐席标记自己看到了，证明转接确实到达了这一端。
+// [이 페이지는 읽기 전용, 고객에게 답장 안 함] 답장은 음성 회선에 다시 연결해야 하므로 '사람이 음성 채널을 인수받음' 메커니즘이 필요합니다 — 이 데모에는
+// 포함되지 않습니다. '인수받기' 버튼은 상담원이 보았음을 표시하여 전이가 실제로 이쪽까지 도달했음을 증명하는 역할만 합니다.
 let taken = false
 
 function renderAlert(state) {
@@ -96,27 +100,27 @@ function renderAlert(state) {
   const transferred = state.transferred
   if (!transferred) {
     $('dot').className = 'dot on'
-    $('status').textContent = '在线，等待转接'
+    $('status').textContent = ui('在线，等待转接')
     $('accept').disabled = true
     host.append(el('div', 'empty',
-      'AI 客服还在处理这通通话。它调用 transfer_to_human 之后，这里会立刻亮起来。'))
+      ui('AI 客服还在处理这通通话。它调用 transfer_to_human 之后，这里会立刻亮起来。')))
     return
   }
   $('dot').className = taken ? 'dot on' : 'dot alert'
-  $('status').textContent = taken ? '已接手' : '有一通待接'
+  $('status').textContent = taken ? ui('已接手') : ui('有一通待接')
   $('accept').disabled = taken
 
   const card = el('div', taken ? 'card' : 'card alert')
-  card.append(el('div', 'big', taken ? '已接手这通通话' : '客户转接进来了'))
-  card.append(el('div', null, `转接原因：<b>${esc(transferred.reason)}</b>`))
+  card.append(el('div', 'big', taken ? ui('已接手这通通话') : ui('客户转接进来了')))
+  card.append(el('div', null, ui`转接原因：<b>${esc(transferred.reason)}</b>`))
   card.append(el('div', 'muted',
-    `转接时间：${new Date(transferred.at).toLocaleTimeString('zh-CN')}`))
-  // 【说清这一页的边界】不写的话演示时容易被当成「人工能回话了」
+    ui`转接时间：${new Date(transferred.at).toLocaleTimeString(document.documentElement.lang)}`))
+  // 이 화면의 역할을 밝혀 데모에서 실제 상담원이 응답할 수 있다고 오해하지 않게 한다.
   card.append(el('div', 'muted',
     taken
-      ? '坐席已标记接手。这个 demo 里人工不回复客户 —— 回复要接回语音通道，'
-        + '那是另一件事。这一页要证明的是：转接把上下文真的交出来了。'
-      : '点「接手这通」表示坐席看到了。'))
+      ? ui('坐席已标记接手。这个 demo 里人工不回复客户 —— 回复要接回语音通道，')
+        + ui('那是另一件事。这一页要证明的是：转接把上下文真的交出来了。')
+      : ui('点「接手这通」表示坐席看到了。')))
   host.append(card)
 }
 
@@ -128,22 +132,21 @@ function renderContext(state) {
 
   const card = el('div', 'card')
   if (!identity.verified) {
-    // 【这一格很重要】未核验就转过来，坐席要自己重新核验 ——
-    // 而那正是「两种方式都不通过」那类转接的样子。
-    card.append(el('div', 'row', '<span class="tag bad">客户未核验</span>'))
+    // [이 열은 중요합니다] 검증 없이 전달되면 상담원이 다시 직접 검증해야 하는데, 이는 '두 가지 방식 모두 통과하지 못함'과 같은 경우의 전이와 같습니다.
+    card.append(el('div', 'row', ui('<span class="tag bad">客户未核验</span>')))
     card.append(el('div', 'muted',
-      'AI 客服没能核验这位客户的身份。坐席接手后要重新核验，'
-      + '不能凭他自己报的订单号办业务。'))
+      ui('AI 客服没能核验这位客户的身份。坐席接手后要重新核验，')
+      + ui('不能凭他自己报的订单号办业务。')))
     host.append(card)
     return
   }
   const user = (state.db?.users || []).find(item => item.userId === identity.userId)
   card.append(el('div', 'row',
     `<b>${esc(user?.name || identity.userId)}</b>`
-    + `<span class="tag ok">已核验</span>`
+    + ui`<span class="tag ok">已核验</span>`
     + `<span class="tag">${esc(identity.method)}</span>`))
   if (isAirline && user?.memberTier) {
-    card.append(el('div', 'muted', `会员等级：${esc(user.memberTier)}`))
+    card.append(el('div', 'muted', ui`会员等级：${esc(user.memberTier)}`))
   }
   host.append(card)
 
@@ -152,7 +155,7 @@ function renderContext(state) {
     : (state.db?.orders || []).filter(item => item.userId === identity.userId)
   if (!mine.length) return
   const list = el('div', 'card')
-  list.append(el('div', 'muted', `名下${isAirline ? '预订' : '订单'} ${mine.length} 笔`))
+  list.append(el('div', 'muted', ui`名下${isAirline ? ui('预订') : ui('订单')} ${mine.length} 笔`))
   for (const item of mine) {
     const id = item.reservationId || item.orderId
     list.append(el('div', 'audit-line',
@@ -168,11 +171,11 @@ function renderAudit(state) {
   host.innerHTML = ''
   const audit = state.audit || []
   if (!audit.length) {
-    host.append(el('div', 'empty', 'AI 客服还没调用过任何工具。'))
+    host.append(el('div', 'empty', ui('AI 客服还没调用过任何工具。')))
     return
   }
   const card = el('div', 'card')
-  // 【倒序】坐席最关心刚发生了什么
+  // [역순] 상담원은 가장 최근에 일어난 일을 가장 먼저 보고 싶어 합니다.
   for (const entry of audit.slice().reverse()) {
     const line = el('div', entry.ok ? 'audit-line' : 'audit-line bad')
     line.innerHTML = `<span class="mono">${esc(entry.tool)}</span> `
@@ -194,8 +197,8 @@ function render(state) {
 
 $('accept').onclick = () => {
   taken = true
-  // 只改本地标记 —— 不写回 service。坐席「看到了」不是业务状态，
-  // 写回去反而会让 new-session 之后残留一个假的接手记录。
+  // 로컬 마커만 수정 — service 에는 기록하지 않습니다. 상담원이 '보았다'고 표시하는 것은 실제 비즈니스 상태가 아니며, 기록하면 new-session 이후
+  // 가짜 인수받기 기록이 남게 됩니다.
   if (latest) render(latest)
 }
 
@@ -206,15 +209,15 @@ events.addEventListener('message', event => {
     latest = JSON.parse(event.data)
     render(latest)
   } catch {
-    // 坏帧忽略，下一帧会重画
+    // 손상된 프레임은 건너뛴다. 다음 프레임에서 화면을 다시 그린다.
   }
 })
 events.addEventListener('error', () => {
   $('dot').className = 'dot'
-  $('status').textContent = 'service 连不上'
+  $('status').textContent = ui('service 连不上')
 })
 
-// SSE 首帧可能要等下一次状态变化，所以先主动拉一次。
+// SSE의 첫 프레임은 다음 상태 변경 때에야 올 수 있으므로 시작할 때 상태를 한 번 직접 가져온다.
 try {
   const response = await fetch(`/api/service/state?sessionId=${SESSION}`)
   if (response.ok) {
@@ -222,7 +225,7 @@ try {
     render(latest)
   }
 } catch {
-  $('status').textContent = 'service 连不上'
+  $('status').textContent = ui('service 连不上')
 }
 </script>
 </body>

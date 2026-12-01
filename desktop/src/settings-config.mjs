@@ -248,7 +248,7 @@ export function parseSettings(content = '', fallback = {}) {
     orbStyle: ['fluid', 'goo'].includes(
       String(configuredOrbStyle).toLowerCase(),
     ) ? String(configuredOrbStyle).toLowerCase() : DEFAULTS.orbStyle,
-    // 旧配置只有 QWEN_AUDIO_ORB_STYLE 时自动收敛为 orbSkin。
+    // 이전 설정에 QWEN_AUDIO_ORB_STYLE만 있으면 해당 값을 orbSkin으로 가져온다.
     orbSkin: resolveOrbSkinId({
       orbSkin: configuredOrbSkin,
       orbStyle: configuredOrbStyle,

@@ -136,10 +136,8 @@ export class GatewayProcess {
     this.preferredPort = preferredPort
     const busy = await this.probeImpl(this.host, preferredPort)
     this.assertActiveStart(operation)
-    // 首选端口可能被另一套独立数据目录的产品实例（如 CLI 或另一份
-    // 桌面版）或外部程序占用；回退随机端口让它们并行运行。若因此与
-    // 同目录实例产生租约竞争，启动失败后由调用方经 findRunningGateway
-    // 兜底复用。
+    // 기본 포트를 다른 데이터 디렉터리를 쓰는 CLI·데스크톱 인스턴스나 외부 프로그램이 사용할 수 있다. 임의 포트로 전환해 병행 실행하고, 같은 데이터 디렉터리의
+    // 인스턴스와 임대 잠금이 충돌하면 호출부에서 findRunningGateway로 기존 게이트웨이를 찾는다.
     const port = busy ? 0 : preferredPort
     if (busy) {
       this.logger?.warn('gateway.port_busy_fallback', {

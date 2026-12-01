@@ -1,17 +1,15 @@
-// 客服示例自己的 lint 配置。
+// 고객 서비스 예제에 대한 자체 린트 설정입니다.
 //
-// 【为什么要单独一份】
-// 仓库根的 eslint.config.mjs 第 16 行显式忽略 `examples/**` —— 那是上游的决定，
-// 我不去改它。于是 `npm run lint` 对这个目录零输出，而零输出【不等于通过】：
-// 它压根没检。
+// [왜 따로 분리했는지] `eslint.config.mjs` 파일의 16번째 줄에서 `examples/**`를 명시적으로 무시하고 있습니다. 이는 상류 프로젝트의
+// 결정이므로 변경하지 않았습니다. 따라서 `npm run lint`가 이 디렉토리에 대해 아무 출력도 하지 않지만, '아무것도 안 나옴'은 '통과한 것'과는
+// 다릅니다: 아예 검사 자체가 안 되었기 때문입니다.
 //
-// 这一份复用根配置的规则，只把 ignores 里的 examples 那条摘掉，
-// 于是能真正检到本目录。跑法：
+// 이 설정은 루트 설정의 규칙을 재사용하며, ignores에서 examples 항목만 제거하여 이 디렉토리를 실제로 검증할 수 있다. 실행 방법:
 //
-//   npx eslint . --config eslint.config.mjs        （在本目录下）
+//   npx eslint . --config eslint.config.mjs        (이 디렉토리에서)
 //   npm run lint --prefix examples/customer-service
 //
-// 根 package.json 里也挂了 example:customer-service:lint，和 smart-cockpit 对称。
+// 루트 package.json 에도 example:customer-service:lint가 등록되어 smart-cockpit과 대칭적이다.
 
 import base from '../../eslint.config.mjs'
 
@@ -20,15 +18,14 @@ export default base
     if (!entry.ignores) return entry
     return {
       ...entry,
-      // 摘掉 examples 那条 —— 留着的话这份配置和根配置一样什么都不检。
-      // 其余忽略项（node_modules、dist）要保留。
+      // examples 항목을 제거한다 — 그대로 두면 이 설정은 루트 설정과 동일하게 아무것도 검증하지 않게 된다. 나머지 무시 항목 (node_modules,
+      // dist)은 유지해야 한다.
       ignores: entry.ignores.filter(pattern => pattern !== 'examples/**'),
     }
   })
   .concat([
     {
-      // 本目录额外要忽略的：运行时产物与抽取缓存。
-      // 它们在 .gitignore 里也挡着，但 eslint 不读 .gitignore。
+      // 이 디렉토리에서 추가로 무시해야 할 것: 런타임 생성물과 추출 캐시. 이들은 .gitignore 에서도 차단되지만 eslint는 .gitignore를 읽지 않는다.
       ignores: [
         '.runtime/**',
         '.runtime-*/**',

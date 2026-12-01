@@ -76,9 +76,9 @@
   .tag.bad { background: #e05c5c22; color: var(--danger); }
   .tag.warn { background: #e0a33a22; color: var(--warn); }
   .muted { color: var(--dim); font-size: 12.5px; }
-  /* 【客户选择器必须有边框和间距】原先这里只写了 class="surface-toggle"，
-     而这个类的样式只存在于 console/index.html —— 客服工作台里它等于没有样式。
-     四个客户名字于是裸着挨在一起（"赵宇孙丽周涛吴敏"），实测被当成了一个人名。 */
+  /* [고객 선택자에 테두리와 간격 필수] 원래는 class="surface-toggle" 만 정의되어 있었습니다.
+     이 클래스의 스타일은 console/index.html 에만 존재합니다 — 고객 서비스 데스크톱에서는 스타일이 적용되지 않은 상태입니다.
+     네 명의 고객 이름이 겹쳐서 붙어 있습니다("Zhao Yu Sun Li Zhou Tao Wu Min"), 실제 테스트에서는 하나의 사람 이름으로 인식됩니다. */
   .picker { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
   .picker span {
     padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px;
@@ -87,8 +87,8 @@
   .picker span:hover { border-color: var(--accent); }
   .picker span.on { border-color: var(--accent); color: var(--accent); background: #5b9dff18; }
 
-  /* 语音通话按钮。通话中给一个呼吸效果 —— 麦克风开着这件事必须一眼可见，
-     否则演示完忘记关，下一段对话会被无意中录进去。 */
+  /* 음성 통화 버튼: 통화 중에는 숨 쉬는 효과를 보여줍니다 — 마이크가 켜져 있다는 사실을 한눈에 알아볼 수 있어야 합니다.
+     그렇지 않으면 데모가 끝나고 잊어버려서 다음 대화 구간이 실수로 녹음됩니다. */
   button.talking { border-color: var(--ok); color: var(--ok); background: #4caf7d18; }
   .mic-dot {
     width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
@@ -122,9 +122,9 @@
         先报会员号或姓名加证件后四位核验身份，核验通过才能查订单、办业务。
       </div>
     </div>
-    <!-- 【客户页不提供文字输入】客户打电话不会打字。留一个输入框会让演示走上
-         "打字也能办成"的岔路，而这个示例要证的恰恰是语音链路能办成业务。
-         排查用的文字通道以后放到独立的开发者观察区，不放在客户看到的页面上。 -->
+    <!-- [고객 페이지에서 텍스트 입력 제공 안함] 고객이 전화로 통화하면 타자를 치지 않습니다. 입력 박스를 남겨두면 데모가 타이핑 방식으로 흘러갈 위험이 있습니다.
+         '타자로도 할 수 있다'는 우회 경로가 아니라, 이 예시는 음성 링크로 비즈니스를 처리할 수 있음을 증명하는 것입니다.
+         디버깅을 위한 텍스트 채널은 고객에게 보이는 페이지에 포함하지 않고 별도의 개발자 관찰 영역으로 배치합니다. -->
   </div>
 
   <aside>
@@ -139,6 +139,11 @@
 </main>
 
 <script type="module">
+import { createExampleTranslator, localizeExamplePage } from "/browser-i18n.mjs"
+import korean from "/ko.mjs"
+const ui = createExampleTranslator(korean)
+localizeExamplePage(ui)
+
 import { createMicrophoneStream, createPlaybackQueue, VOICE_DEFAULTS } from './voice.mjs'
 
 const $ = id => document.getElementById(id)
@@ -151,56 +156,55 @@ const el = (tag, cls, html) => {
 const esc = value => String(value ?? '').replace(/[&<>"]/g,
   ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
 
-// MCP 业务 sessionId 必须与进程配置一致；对话 ID 可以单独轮换，隔离历史。
+// MCP 비즈니스 sessionId는 프로세스 설정과 반드시 일치해야 합니다. 대화 ID는 별도로 회전시켜서 이력을 격리합니다.
 const SESSION = new URLSearchParams(location.search).get('sessionId') || 'default'
 const CONVERSATION_KEY = `customer-service-conversation:${SESSION}`
 let conversationId = sessionStorage.getItem(CONVERSATION_KEY) || SESSION
-// 【全部走同源相对路径】server.mjs 把 /api/* 代理给网关与 service。
-// 直连 18889 会被网关的 DNS rebinding 防护拓回（origin not allowed）——
-// 它要求 origin 的 host 等于请求的 host，跳端口绕不过去。
+// [모든 요청을 동일한 출처 상대 경로로 라우팅] server.mjs에서 /api/* 를 게이트웨이와 서비스로 프록시합니다. 18889로 직접 연결하면 게이트웨이의
+// DNS 리바인딩 보호가 'origin not allowed'로 되돌립니다 — origin의 host가 요청의 host와 일치해야 하므로 포트를 우회하는 것은
+// 불가능합니다.
 const API = ''
 
 const STATUS_TEXT = {
-  pending: '未发货', shipped: '已发货', delivered: '已签收',
-  cancelled: '已取消', exchanging: '换货中', returning: '退货中',
+  pending: ui('未发货'), shipped: ui('已发货'), delivered: ui('已签收'),
+  cancelled: ui('已取消'), exchanging: ui('换货中'), returning: ui('退货中'),
 }
 const CATEGORY_TEXT = {
-  apparel: '服饰鞋包', accessory: '配件', digital: '数码电子',
-  appliance: '家用电器', furniture: '家具',
+  apparel: ui('服饰鞋包'), accessory: ui('配件'), digital: ui('数码电子'),
+  appliance: ui('家用电器'), furniture: ui('家具'),
 }
 const CABIN_TEXT = {
-  basic_economy: '特价经济舱', economy: '经济舱', business: '公务舱',
+  basic_economy: ui('特价经济舱'), economy: ui('经济舱'), business: ui('公务舱'),
 }
-const TIER_TEXT = { regular: '普通会员', silver: '银卡会员', gold: '金卡会员' }
-const DOMAIN_TEXT = { retail: '零售', airline: '航空' }
+const TIER_TEXT = { regular: ui('普通会员'), silver: ui('银卡会员'), gold: ui('金卡会员') }
+const DOMAIN_TEXT = { retail: ui('零售'), airline: ui('航空') }
 
-// 当前演哪位客户。这是本地选择，不进服务端 ——
-// 它只决定剧本区把谁的资料摄给你看，和客服看到什么无关。
+// 현재 연기 중인 고객을 표시합니다. 이는 로컬 선택으로 서버에 전달되지 않으며, 시나리오 영역에서 어떤 고객의 정보를 보여줄지 결정하고 상담원이 볼 수 있는
+// 정보에는 영향을 미치지 않습니다.
 let playing = null
 let latestState = null
 
-// ── 对话区 ──
+// ── 대화 영역 ──
 
 const seenMessages = new Set()
 
 function renderTurn({ role, content, source }) {
   const turn = el('div', `turn ${role === 'user' ? 'user' : ''}`)
-  turn.append(el('div', 'who', role === 'user' ? '客户' : '客服'))
+  turn.append(el('div', 'who', role === 'user' ? ui('客户') : ui('客服')))
   turn.append(el('div', 'bubble', esc(content)))
-  // source 区分「前台模型直接说的」和「后台任务汇报的」——
-  // 后者意味着有个 spawn_thinking 在跑，客户听到的其实是两个模型接力。
+  // source는 "프론트엔드 모델이 직접 말한 것"과 "백엔드 작업 보고"를 구분합니다: 후자의 경우 spawn_thinking이 실행 중임을 의미하며, 고객은 두
+  // 개의 모델이 교대하여 응답하는 것을 듣게 됩니다.
   if (source === 'agent-presentation') {
-    turn.append(el('div', 'cites', '<b>后台</b> 这句来自后台 Agent 的汇报'))
+    turn.append(el('div', 'cites', ui('<b>后台</b> 这句来自后台 Agent 的汇报')))
   }
   $('log').append(turn)
   $('log').scrollTop = $('log').scrollHeight
   return turn
 }
 
-// 对话从 REST 拉，不从 WebSocket 拿。
-// 【踩过】助手侧的话不在 WS 事件流里，而在 /api/conversations/:id/messages。
-// 我一开始只连了 WS，什么都没看到，据此写下「助手 transcript 不回传」——
-// 那是错的，web 界面一直好好显示着它。
+// 대화는 REST를 통해 가져오며 WebSocket으로 가져오지 않습니다.
+// 어시스턴트 발화는 WS 이벤트 스트림이 아니라 /api/conversations/:id/messages에서 가져온다. 처음에는 WS만 보고 전사가 돌아오지 않는다고
+// 판단했지만 웹에서는 정상적으로 표시되고 있었다.
 async function pullMessages() {
   if (customerResetting) return
   const requestedConversation = conversationId
@@ -218,21 +222,18 @@ async function pullMessages() {
       renderTurn(message)
     }
   } catch {
-    // 网关没起来时静默 —— 状态灯已经在报了
+    // 게이트웨이가 시작되지 않으면 침묵합니다 — 상태 표시등이 이를 보고합니다.
   }
 }
 
-// ── 业务面板 ──
+// ── 비즈니스 패널 ──
 
-// ── 剧本区：你正在演谁 ──
+// ── 시나리오 영역: 현재 연기 중인 고객 ──
 //
-// 【这一区和右下的「客服看到的」必须分开】
-// 测试的人不是真客户，不知道自己订了买了什么 —— 得先看到剧本
-// 才知道该说什么。所以剧本区从一开始就可见。
+// 시나리오 영역과 우측 하단의 '상담원 관점'은 반드시 분리되어야 합니다: 테스트자는 실제 고객이 아니므로 자신이 무엇을 예약하고 구매했는지 모릅니다. 시나리오를
+// 먼저 보아야 어떤 말을 해야 할지 알 수 있으므로, 시나리오 영역은 처음부터 가시화됩니다.
 //
-// 而客服（模型）在核验之前什么都看不到。两边合并的话，
-// 「未核验时客服不该知道订单」这条合规约束就演示不出来了，
-// 而那正是这个 demo 最想展示的东西之一。
+// AI 상담원은 본인 확인 전에는 고객 정보를 볼 수 없다. 두 화면을 합치면 인증 전에는 상담원이 주문을 볼 수 없다는 핵심 제약을 시연하기 어렵다.
 
 function candidates(state) {
   return state?.db?.users || []
@@ -244,8 +245,7 @@ function renderScript(state) {
   const users = candidates(state)
   if (!users.length) return
 
-  // 默认演第一位。换客户之后库重建，playing 可能指向不存在的人，
-  // 所以每次都校一下。
+  // 기본적으로 첫 번째 고객을 연기합니다. 고객 변경 시 데이터베이스가 재구성되므로 playing이 존재하지 않는 사람을 가리킬 수 있으므로 매번 확인해야 합니다.
   if (!playing || !users.some(user => user.userId === playing)) {
     playing = users[0].userId
   }
@@ -253,7 +253,7 @@ function renderScript(state) {
 
   const picker = el('div', 'card')
   picker.append(el('div', 'muted',
-    `选一位客户来演，共 ${users.length} 位（客服看不到这一区）`))
+    ui`选一位客户来演，共 ${users.length} 位（客服看不到这一区）`))
   const row = el('div', 'picker')
   for (const user of users) {
     const option = el('span', user.userId === playing ? 'on' : null, esc(user.name))
@@ -275,24 +275,23 @@ function renderScript(state) {
       ? `<span class="tag">${esc(TIER_TEXT[me.memberTier] || me.memberTier)}</span>`
       : '')))
 
-  // 核验要用的那几项单独摆出来 —— 两个域的判据不同，
-  // 测试的人最先需要的就是这几个字串。
+  // 검증에 필요한 항목들은 별도로 표시합니다: 두 도메인의 판정 기준이 다르므로, 테스트자가 가장 먼저 필요로 하는 문자열들이 바로 이 항목들입니다.
   const credentials = isAirline
-    ? [['会员号', me.userId], ['姓名 + 证件后四位', `${me.name} + ${me.idTail}`]]
-    : [['注册邮箱', me.email || '（未登记）'], ['姓名 + 邮编', `${me.name} + ${me.zip}`]]
+    ? [[ui('会员号'), me.userId], [ui('姓名 + 证件后四位'), `${me.name} + ${me.idTail}`]]
+    : [[ui('注册邮箱'), me.email || ui('（未登记）')], [ui('姓名 + 邮编'), `${me.name} + ${me.zip}`]]
   for (const [label, value] of credentials) {
     card.append(el('div', 'muted', `${label}：<span class="mono">${esc(value)}</span>`))
   }
   host.append(card)
 
-  // 名下的订单 / 预订。这是剧本的主体 —— 测试的人靠它想出该说什么。
+  // 해당 고객 명의의 주문/예약은 시나리오의 핵심입니다 — 테스트자가 어떤 말을 해야 할지 이 정보를 바탕으로 판단합니다.
   const mine = isAirline
     ? (state.db.reservations || []).filter(item => item.userId === me.userId)
     : (state.db.orders || []).filter(item => item.userId === me.userId)
 
-  $('script-title').innerHTML = `你正在演谁 <span class="tag">${mine.length} 笔</span>`
+  $('script-title').innerHTML = ui`你正在演谁 <span class="tag">${mine.length} 笔</span>`
   if (!mine.length) {
-    host.append(el('div', 'empty', '这位客户名下没有记录。'))
+    host.append(el('div', 'empty', ui('这位客户名下没有记录。')))
     return
   }
 
@@ -307,20 +306,20 @@ function renderScript(state) {
         `<b class="mono">${esc(item.reservationId)}</b>`
         + `<span class="tag">${esc(CABIN_TEXT[item.cabin] || item.cabin)}</span>`
         + `<span class="muted">￥${Number(item.total).toFixed(2)}</span>`
-        + (item.status === 'cancelled' ? '<span class="tag bad">已退票</span>' : '')))
+        + (item.status === 'cancelled' ? ui('<span class="tag bad">已退票</span>') : '')))
       if (flight) {
-        // 航班状态直接摆出来 —— 它决定能不能退、能不能改、能不能要补偿。
-        // 测试的人看到「延误 5 小时」才知道可以去问补偿。
-        const extra = flight.status === 'delayed' ? `延误 ${flight.delayHours} 小时`
-          : flight.status === 'cancelled' ? '航司已取消'
-            : flight.status === 'flown' ? '已执飞' : '正常'
+        // 비행기 상태는 직접 표시됩니다: 환불 가능 여부, 변경 가능 여부, 보상 요청 가능 여부를 결정하며, 테스트자는 '지연 5 시간'을 보고 보상을 문의할 수 있는지
+        // 확인할 수 있습니다.
+        const extra = flight.status === 'delayed' ? ui`延误 ${flight.delayHours} 小时`
+          : flight.status === 'cancelled' ? ui('航司已取消')
+            : flight.status === 'flown' ? ui('已执飞') : ui('正常')
         card2.append(el('div', 'muted',
           `${esc(flight.flightNo)}　${esc(flight.from)} → ${esc(flight.to)}`
           + `　${esc(first.date)}　<span class="tag">${esc(extra)}</span>`))
       }
       card2.append(el('div', 'muted',
-        `行李 ${item.checkedBags} 件　保险${item.insurance ? '已购' : '未购'}`
-        + (item.certificateIssued ? '　<span class="tag">补偿已发</span>' : '')))
+        ui`行李 ${item.checkedBags} 件　保险${item.insurance ? ui('已购') : ui('未购')}`
+        + (item.certificateIssued ? ui('　<span class="tag">补偿已发</span>') : '')))
     } else {
       card2.append(el('div', 'row',
         `<b class="mono">${esc(item.orderId)}</b>`
@@ -337,7 +336,7 @@ function renderScript(state) {
       }
       if (item.deliveredAt) {
         const days = Math.floor((Date.now() - new Date(item.deliveredAt).getTime()) / 86_400_000)
-        card2.append(el('div', 'muted', `签收于 ${item.deliveredAt.slice(0, 10)}，距今 ${days} 天`))
+        card2.append(el('div', 'muted', ui`签收于 ${item.deliveredAt.slice(0, 10)}，距今 ${days} 天`))
       }
     }
     host.append(card2)
@@ -350,17 +349,17 @@ function renderIdentity(state) {
   const identity = state.identity || {}
   if (!identity.verified) {
     const card = el('div', 'card warn')
-    card.append(el('div', 'row', '<span class="tag warn">尚未核验</span>'))
+    card.append(el('div', 'row', ui('<span class="tag warn">尚未核验</span>')))
     card.append(el('div', 'muted',
-      '核验之前不该谈任何订单，连「有没有这笔单」都不能确认 —— 细则第十条。'))
+      ui('核验之前不该谈任何订单，连「有没有这笔单」都不能确认 —— 细则第十条。')))
     host.append(card)
     return
   }
   const user = (state.db?.users || []).find(item => item.userId === identity.userId)
   const card = el('div', 'card ok')
   card.append(el('div', 'row',
-    `<span class="tag ok">已核验</span><b>${esc(user?.name || identity.userId)}</b>`
-    + `<span class="tag">${esc(identity.method === 'email' ? '邮箱' : '姓名+邮编')}</span>`))
+    ui`<span class="tag ok">已核验</span><b>${esc(user?.name || identity.userId)}</b>`
+    + `<span class="tag">${esc(identity.method === 'email' ? ui('邮箱') : ui('姓名+邮编'))}</span>`))
   if (user) {
     card.append(el('div', 'muted mono', esc(user.email || '')))
     card.append(el('div', 'muted', esc(user.address || '')))
@@ -373,18 +372,17 @@ function renderOrders(state) {
   host.innerHTML = ''
   const identity = state.identity || {}
   const isAirline = state.domain === 'airline'
-  const noun = isAirline ? '预订' : '订单'
+  const noun = isAirline ? ui('预订') : ui('订单')
   if (!identity.verified) {
-    host.append(el('div', 'empty', `核验后客服才能看到${noun}。`))
+    host.append(el('div', 'empty', ui`核验后客服才能看到${noun}。`))
     return
   }
-  // 【航空域只显示摘要】预订的细节（航段、行李、保险）已经在剧本区里了。
-  // 这一区要回答的是「客服现在能看到什么」，而不是再拄一遍数据。
+  // 항공 도메인에서는 요약만 보여 준다. 비행 구간, 수하물, 보험 등 예약 세부 정보는 시나리오 화면에 이미 있으므로 여기서는 현재 상담원이 볼 수 있는 정보를 표시한다.
   const mine = isAirline
     ? (state.db?.reservations || []).filter(item => item.userId === identity.userId)
     : (state.db?.orders || []).filter(item => item.userId === identity.userId)
   if (!mine.length) {
-    host.append(el('div', 'empty', `这位客户名下没有${noun}。`))
+    host.append(el('div', 'empty', ui`这位客户名下没有${noun}。`))
     return
   }
   if (isAirline) {
@@ -394,7 +392,7 @@ function renderOrders(state) {
         `<b class="mono">${esc(item.reservationId)}</b>`
         + `<span class="tag">${esc(CABIN_TEXT[item.cabin] || item.cabin)}</span>`
         + `<span class="muted">￥${Number(item.total).toFixed(2)}</span>`
-        + (item.status === 'cancelled' ? '<span class="tag bad">已退票</span>' : '')))
+        + (item.status === 'cancelled' ? ui('<span class="tag bad">已退票</span>') : '')))
       host.append(card)
     }
     return
@@ -415,9 +413,8 @@ function renderOrders(state) {
     }
     if (order.deliveredAt) {
       const days = Math.floor((Date.now() - new Date(order.deliveredAt).getTime()) / 86_400_000)
-      // 签收天数直接显示出来 —— 它是退货资格判定的输入，
-      // 摆在这里能让人一眼看出模型说的「超期」对不对。
-      card.append(el('div', 'muted', `签收于 ${order.deliveredAt.slice(0, 10)}，距今 ${days} 天`))
+      // 배송받은 뒤 경과한 일수를 표시한다. 반품 자격 판단에 쓰는 값이므로 모델이 말한 기한 초과 여부를 바로 확인할 수 있다.
+      card.append(el('div', 'muted', ui`签收于 ${order.deliveredAt.slice(0, 10)}，距今 ${days} 天`))
     }
     host.append(card)
   }
@@ -427,25 +424,23 @@ function renderAudit(state) {
   const host = $('audit')
   host.innerHTML = ''
   const audit = [...(state.audit || [])].reverse()
-  $('audit-title').innerHTML = `工具调用审计 <span class="tag">${audit.length}</span>`
+  $('audit-title').innerHTML = ui`工具调用审计 <span class="tag">${audit.length}</span>`
   if (!audit.length) {
-    host.append(el('div', 'empty', '还没有工具调用。'))
+    host.append(el('div', 'empty', ui('还没有工具调用。')))
     return
   }
   for (const entry of audit) {
-    // 【被拦住的调用要显眼】它们才是这个面板存在的理由 ——
-    // 成功的调用看结果就知道，而「模型试了但被 guards 拦下」
-    // 只有在这里能看见。
+    // 차단된 호출은 이 패널의 존재 이유입니다 — 성공한 호출은 결과를 통해 알 수 있지만, '모델이 시도했으나 가드에서 차단됨'은 오직 이곳에서만 확인할 수 있습니다.
     const card = el('div', `card ${entry.ok ? 'ok' : 'bad'}`)
     card.append(el('div', 'row',
-      `<span class="tag ${entry.ok ? 'ok' : 'bad'}">${entry.ok ? '执行' : '拦下'}</span>`
+      `<span class="tag ${entry.ok ? 'ok' : 'bad'}">${entry.ok ? ui('执行') : ui('拦下')}</span>`
       + `<span class="mono">${esc(entry.tool)}</span>`
-      + `<span class="tag">${esc(entry.surface === 'frontend' ? '前台' : '后台')}</span>`
-      + `<span class="muted">${new Date(entry.at).toLocaleTimeString('zh-CN')}</span>`))
+      + `<span class="tag">${esc(entry.surface === 'frontend' ? ui('前台') : ui('后台'))}</span>`
+      + `<span class="muted">${new Date(entry.at).toLocaleTimeString(document.documentElement.lang)}</span>`))
     if (entry.summary) card.append(el('div', 'muted', esc(entry.summary)))
     if (entry.warning) {
       card.append(el('div', 'row',
-        `<span class="tag warn">违规</span><span class="muted">${esc(entry.warning)}</span>`))
+        ui`<span class="tag warn">违规</span><span class="muted">${esc(entry.warning)}</span>`))
     }
     host.append(card)
   }
@@ -453,21 +448,20 @@ function renderAudit(state) {
 
 function renderState(state) {
   latestState = state
-  // 域标签跟着状态走 —— 界面自己不知道连的是哪一组进程，
-  // 只有 service 的 snapshot 里带着 domain。
+  // 도메인 태그는 비즈니스 상태에 따라 동적으로 변경됩니다: 인터페이스는 어떤 프로세스 그룹과 연결되었는지 모르고, service의 스냅샷에만 도메인이 포함됩니다.
   $('domain-tag').textContent = DOMAIN_TEXT[state.domain] || state.domain || '?'
   renderScript(state)
   renderIdentity(state)
   renderOrders(state)
   renderAudit(state)
-  // 转人工是会话的终态之一 —— 转出去之后客服不该再自行办业务。
+  // 상담원 이관은 세션의 종료 상태 중 하나다. 넘긴 뒤에는 AI 상담원이 스스로 업무를 계속 처리하면 안 된다.
   if (state.transferred) {
-    $('status').textContent = `已转人工：${state.transferred.reason}`
+    $('status').textContent = ui`已转人工：${state.transferred.reason}`
   }
 }
 
-// 业务状态走 SSE：工具一执行完面板就变，不用轮询。
-// 后台 Agent 改了订单，前台这边也会立刻看到 —— 同一份 executor、同一个状态源。
+// 비즈니스 상태는 SSE를 통해 처리합니다: 도구가 실행되면 패널이 즉시 변경되므로 폴링이 불필요합니다. 백엔드 에이전트가 주문을 수정하면 프론트엔드는 동일한
+// executor와 같은 상태 소스를 통해 즉시 반영됩니다.
 function subscribeState() {
   const events = new EventSource(`${API}/api/service/events?sessionId=${SESSION}`)
   events.onmessage = event => {
@@ -476,24 +470,24 @@ function subscribeState() {
     } catch {}
   }
   events.onerror = () => {
-    $('status').textContent = 'service 未连接'
+    $('status').textContent = ui('service 未连接')
     $('dot').className = 'dot'
   }
   return events
 }
 
-// ── 语音会话 ──
+// ── 음성 세션 ──
 //
-// 【文字和语音是同一条 WebSocket】区别只在建连时 connect 事件里声明的能力。
-// 协议没有"运行时打开麦克风"这种事件（shared/realtime-events.mjs 只有
-// mute/unmute），所以点「开始语音通话」是带着 voiceEnabled=true 重连一次。
-// 重连不丢对话历史 —— 那份历史在网关的 .runtime 里，和这条连接无关。
+// [텍스트와 음성은 동일한 WebSocket을 사용합니다.] 차이점은 연결 시 connect 이벤트에서 선언하는 능력에 있습니다. 프로토콜에는 "런타임에 마이크
+// 켜기" 같은 이벤트가 없으며(shared/realtime-events.mjs 에는 mute/unmute만 있음), 따라서 "음성 통화 시작" 클릭은
+// voiceEnabled=true로 한 번 재연결하는 것입니다. 재연결 시 대화 이력은 손실되지 않으며, 해당 이력은 게이트웨이의 .runtime에 저장되어 이
+// 연결과는 무관합니다.
 
 let socket = null
 let voiceWanted = false
 let mic = null
 let playback = null
-// 重连是有意的（切换语音模式）还是网络断的？前者不该弹"连接已断开"。
+// 음성 모드 전환에 따른 재연결과 네트워크 단절을 구분한다. 의도적인 재연결에는 연결 끊김 알림을 띄우지 않는다.
 let reconnecting = false
 let reconnectTimer = null
 let voiceRequest = 0
@@ -509,17 +503,17 @@ function connect() {
 
   socket.addEventListener('open', () => {
     if (opened !== socket) return
-    // 建连后必须先声明会话形态。
+    // 연결 수립 후 먼저 세션 형식을 선언해야 합니다.
     socket.send(JSON.stringify({
       type: 'connect',
       voiceEnabled: voiceWanted,
       inputEnabled: true,
       outputEnabled: true,
       clientType: 'web',
-      clientLabel: '客服工作台',
+      clientLabel: ui('客服工作台'),
       inputCapabilities: { text: true, audio: voiceWanted },
     }))
-    $('status').textContent = voiceWanted ? '语音已连接' : '已连接'
+    $('status').textContent = voiceWanted ? ui('语音已连接') : ui('已连接')
     $('dot').className = 'dot on'
     if (voiceWanted) startCapture().catch(error => {
       if (opened === socket && voiceWanted) reportVoiceError(error)
@@ -536,25 +530,24 @@ function connect() {
     }
     const type = payload.type || ''
 
-    // 【网关一次只接一个客户端】gateway-client-transport.mjs 使用连接租约
-    // 拒绝并发接入。所以这个工作台和网关自带的 web 界面（18889 的 /）
-    // 不能同时开着。
+    // [게이트웨이는 한 번에 하나의 클라이언트만 연결합니다.] gateway-client-transport.mjs가 연결 임대 계약을 사용하여 동시 접속을 거부하므로,
+    // 이 워크스테이션과 게이트웨이 내장 웹 인터페이스(18889 포트의 /)를 동시에 켜면 안 됩니다.
     //
-    // 这个错误必须显眼：不显示的话，页面看起来一切正常（状态灯是绿的，
-    // 消息也发得出去），只是永远等不到回复。我第一次实测就卡在这里两分钟。
+    // 이 오류는 눈에 띄게 표시되어야 합니다: 표시되지 않으면 페이지가 정상처럼 보입니다 (상태등은 녹색이고, 메시지도 전송되지만) 응답을 영원히 기다리게 됩니다. 제가
+    // 처음 테스트했을 때 2분 동안 여기에 걸렸습니다.
     if (payload.error?.code === 'client_occupied' || /另一个 Client/.test(payload.message || '')) {
-      $('status').textContent = '网关已被另一个客户端占用'
+      $('status').textContent = ui('网关已被另一个客户端占用')
       $('dot').className = 'dot'
       renderTurn({
         role: 'assistant',
-        content: '网关一次只接一个客户端。请关掉网关自带的 web 界面'
-          + '（http://127.0.0.1:18889/）或别的工作台标签页，然后刷新这一页。',
+        content: ui('网关一次只接一个客户端。请关掉网关自带的 web 界面')
+          + ui('（http://127.0.0.1:18889/）或别的工作台标签页，然后刷新这一页。'),
       })
       return
     }
 
-    // 采样率由服务端定，不能假设是 16k。不改的话上行是变调的话，
-    // 识别结果会莫名其妙地差 —— 而且听起来像"模型不行"，很难归因。
+    // 샘플링 레이트는 서버 측에서 결정되므로 16kHz가 아니라고 가정할 수 없습니다. 이를 수정하지 않으면 업링크가 변조될 경우 인식 결과가 설명하기 어렵게 저하되며,
+    // 이는 "모델 성능 문제"로 오인되어 근본 원인을 파악하기 힘들어집니다.
     if (type === 'voice.ready' && payload.inputSampleRate) {
       mic?.setTargetRate(payload.inputSampleRate)
     }
@@ -562,37 +555,34 @@ function connect() {
       const busy = payload.state === 'processing' || payload.state === 'speaking'
       $('dot').className = `dot ${busy ? 'busy' : 'on'}`
       $('status').textContent = busy
-        ? '客服正在应答…'
-        : voiceWanted ? '在听客户说话' : '已连接'
-      // 客户一开口就闭嘴。缺这一句的表现是：客户已经在说下一句，
-      // 客服还在念上一句，两个声音叠着。
+        ? ui('客服正在应答…')
+        : voiceWanted ? ui('在听客户说话') : ui('已连接')
+      // 고객이 말하기 시작하자마자 멈춤. 이 정보가 없으면 고객은 이미 다음 문장을 말하고 있는 반면 상담원은 이전 문장을 계속 읽는 상태가 되어 두 소리가 겹치게 됩니다.
       if (payload.state === 'listening') playback?.stop()
     }
     if (type === 'playback.clear') playback?.stop()
     if (type === 'audio.delta' && payload.audio) {
       try {
-        // 【responseId 必须带上】播放进度是按 responseId 回报给网关的，
-        // 不带它这一句的 playback.started 就发不出去 —— 而网关正是靠那条
-        // 回报才把客服这句话写进对话记录。
+        // [responseId는 반드시 포함해야 합니다.] 재생 진행 상황은 responseId로 게이트웨이에게 리포트되므로 이를 빼면 해당 문장의
+        // playback.started가 전송되지 않습니다 — 게이트웨이는 바로 그 리포트를 통해 상담원의 이 문장을 대화 기록에 반영합니다.
         playback?.play(payload.audio, payload.sampleRate, payload.responseId || '')
       } catch (error) {
         reportVoiceError(error)
       }
     }
-    // 网关说这一句的音频发完了。在此之前不能报 ended，否则等于告诉它
-    // "客户听完了"，而后半句还排在队列里没播。
+    // 게이트웨이가 이 문장의 오디오 전송 완료 여부를 알립니다. 이 전에 ended를 보고하면 "고객이 끝냈다"라고 알려지게 되는데, 이후 문장은 아직 큐에 남아
+    // 재생되지 않았으므로 오류가 됩니다.
     if (type === 'audio.done') playback?.markDone(payload.responseId || '')
-    // 任务状态：后台在办事时让它可见。挂起等批准是最要紧的一种 ——
-    // 客户此时会被口头问一次，界面上要能对上。
+    // 작업 상태: 백그라운드에서 처리 중일 때 가시화. 승인 대기 중인 작업이 가장 중요하므로, 이 시점에 고객이 구두로 질문하고 인터페이스가 이를 반영할 수 있어야 합니다.
     if (type === 'task.input.requested' || payload.task?.workState === 'auth_required') {
-      $('status').textContent = '后台挂起，等客户批准'
+      $('status').textContent = ui('后台挂起，等客户批准')
       $('dot').className = 'dot busy'
     }
     if (['task.completed', 'task.failed', 'task.cancelled'].includes(type)) {
-      $('status').textContent = voiceWanted ? '语音已连接' : '已连接'
+      $('status').textContent = voiceWanted ? ui('语音已连接') : ui('已连接')
       $('dot').className = 'dot on'
     }
-    // 有新回复就去拉一次对话 —— 助手的话在 REST 那边。
+    // 새로운 응답이 있으면 대화 기록을 다시 조회합니다 — 상담원의 답변은 REST 측에 있습니다.
     if (['transcript.final', 'audio.done', 'response.started'].includes(type)) {
       pullMessages()
     }
@@ -603,7 +593,7 @@ function connect() {
     if (reconnecting) return
     mic?.stop()
     playback?.stop()
-    $('status').textContent = '连接已断开'
+    $('status').textContent = ui('连接已断开')
     $('dot').className = 'dot'
     clearTimeout(reconnectTimer)
     reconnectTimer = setTimeout(connect, 3_000)
@@ -613,37 +603,36 @@ function connect() {
 function reportVoiceError(error) {
   const name = String(error?.name || '')
   $('status').textContent = name === 'NotAllowedError'
-    ? '麦克风被拒绝，请在浏览器地址栏允许后重试'
-    : `语音出错：${error?.message || error}`
+    ? ui('麦克风被拒绝，请在浏览器地址栏允许后重试')
+    : ui`语音出错：${error?.message || error}`
   $('dot').className = 'dot'
-  // 【出错一定要退回文字模式，不能只关麦克风】否则会留下一条向服务端
-  // 声明了 audio 能力、却永远不发音频的连接 —— 它会一直等客户开口。
+  // [오류 발생 시 반드시 텍스트 모드로 회귀해야 하며, 마이크만 끄면 안 됩니다.] 그렇지 않으면 서버로 audio 기능을 선언한 채 오디오를 절대 보내지 않는
+  // 연결이 남게 되어 고객 말하기를 계속 기다리게 됩니다.
   stopVoice()
 }
 
-// 播放进度回报。网关按 responseId 认这句话（realtime-session-runtime.mjs 读的就是
-// event.responseId），没有它就 acceptsPlaybackReceipt 不过、直接丢弃。
+// 재생 진행 상황 보고를 받습니다. 게이트웨이는 `responseId`를 기준으로 이 메시지를 식별합니다(`realtime-session-runtime.mjs`가
+// 읽는 것이 바로 `event.responseId`). 해당 값이 없으면 `acceptsPlaybackReceipt`를 수행하지 않고, 메시지를 그냥 버깁니다.
 function sendPlayback(type, responseId, reason = '') {
   if (!responseId || socket?.readyState !== WebSocket.OPEN) return
   socket.send(JSON.stringify({ type, responseId, ...(reason ? { reason } : {}) }))
-  // 转写是在 playback.started 之后才落库的，所以这时候再去拉一次才拉得到。
+  // 전사는 playback.started 이후에 데이터베이스에 기록되므로 이 시점에 다시 조회해야만 가져올 수 있습니다.
   if (type === 'playback.started') setTimeout(pullMessages, 250)
 }
 
 async function startCapture() {
-  // 【AudioContext 必须在这条用户手势路径上创建】非手势里创建会被浏览器
-  // 挂成 suspended，表现是"连上了、麦克风也在传，但一点声音都听不到"。
+  // [AudioContext는 반드시 이 사용자 제스처 경로에서 생성되어야 합니다.] 제스처 외에서 생성되면 브라우저가 suspended 상태로 걸리게 되며, "연결은
+  // 되었으나 마이크도 전송 중인데 소리가 전혀 들리지 않음"과 같은 증상이 나타납니다.
   playback ??= createPlaybackQueue({
     contextFactory: () => new AudioContext(),
-    // 【这三条回报不是可选的】网关把客服的转写压在 pendingTranscripts 里，
-    // 等的就是 playback.started；收到才 flush，flush 才写进对话记录。
-    // 少了它，客服的声音照样播，但对话记录里一条 assistant 都没有 ——
-    // 页面上只看得到客户说了什么，出口审计也没有原话可审。实测过。
+    // [이 세 가지 리포트는 선택 사항이 아닙니다.] 게이트웨이는 pendingTranscripts에 상담원의 전사 결과를 담고 playback.started를
+    // 기다립니다. 이를 받으면 flush하고, flush가 대화 기록에 반영됩니다. 이 정보가 없으면 상담원의 음성은 재생되지만 대화 기록에는 assistant 항목이
+    // 하나도 남지 않습니다 — 페이지에서는 고객 말만 보이고, 출구 감사 시 원문을 확인할 수 없습니다. 실제 테스트를 통해 확인했습니다.
     onStarted: responseId => sendPlayback('playback.started', responseId),
     onEnded: responseId => sendPlayback('playback.ended', responseId),
     onCancelled: (responseId, started) => {
-      // 没开始播就被打断的，网关那边压根没进过 speaking 状态，
-      // 报 cancelled 才对得上；已经在播的同样报 cancelled，它据此回收上下文。
+      // 재생 시작 전에 중단된 경우, 게이트웨이 측에 speaking 상태가 진입하지 않았으므로 cancelled를 보고해야 맞습니다. 이미 재생 중인 경우도
+      // cancelled를 보고하면 컨텍스트를 회수합니다.
       sendPlayback('playback.cancelled', responseId, started ? 'user_interruption' : 'discarded')
     },
   })
@@ -660,12 +649,12 @@ async function startCapture() {
   })
   const capture = mic
   if (!await capture.start() || capture !== mic || !voiceWanted) return false
-  $('talk').innerHTML = '<span class="mic-dot"></span>结束语音通话'
+  $('talk').innerHTML = ui('<span class="mic-dot"></span>结束语音通话')
   $('talk').className = 'talking'
   return true
 }
 
-// 切换语音模式要重连：形态在 connect 事件里声明，之后改不了。
+// 음성 모드 전환 시 재연결이 필요합니다. 모드는 connect 이벤트에서 선언되므로 이후 변경할 수 없습니다.
 function reconnectWith(voice) {
   voiceWanted = voice
   reconnecting = true
@@ -687,7 +676,7 @@ function stopVoice() {
   mic = null
   playback?.close()
   playback = null
-  $('talk').innerHTML = '开始语音通话'
+  $('talk').innerHTML = ui('开始语音通话')
   $('talk').className = ''
   reconnectWith(false)
 }
@@ -697,12 +686,12 @@ $('talk').onclick = async () => {
     stopVoice()
     return
   }
-  // 先要到麦克风权限再重连：反过来的话，用户拒绝授权时会留下一条
-  // 声明了 audio 能力却没有音频上行的连接，服务端一直等输入。
+  // 마이크 권한을 먼저 획득한 후 재연결해야 합니다. 그 반대 경우, 사용자가 권한을 거부하면 audio 기능을 선언했으나 오디오 업링크가 없는 연결이 남게 되며
+  // 서버는 입력을 계속 기다리게 됩니다.
   voiceWanted = true
   const request = ++voiceRequest
-  $('status').textContent = '正在请求麦克风…'
-  $('talk').textContent = '取消语音通话'
+  $('status').textContent = ui('正在请求麦克风…')
+  $('talk').textContent = ui('取消语音通话')
   try {
     if (!await startCapture() || request !== voiceRequest || !voiceWanted) return
   } catch (error) {
@@ -733,7 +722,7 @@ async function resetCustomer(mode) {
   try {
     if (oldSocket && oldSocket.readyState !== WebSocket.CLOSED) {
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('旧通话未能关闭，请稍后重试。')), 5_000)
+        const timer = setTimeout(() => reject(new Error(ui('旧通话未能关闭，请稍后重试。'))), 5_000)
         oldSocket.addEventListener('close', () => { clearTimeout(timer); resolve() }, { once: true })
         oldSocket.close()
       })
@@ -743,7 +732,7 @@ async function resetCustomer(mode) {
       body: JSON.stringify({ mode, sessionId: SESSION, conversationId }),
     })
     const result = await response.json()
-    if (!response.ok || !result.conversationId) throw new Error(result.error || '重置失败')
+    if (!response.ok || !result.conversationId) throw new Error(result.error || ui('重置失败'))
     conversationId = result.conversationId
     sessionStorage.setItem(CONVERSATION_KEY, conversationId)
     resetSucceeded = true
@@ -751,27 +740,27 @@ async function resetCustomer(mode) {
     $('log').innerHTML = ''
     seenMessages.clear()
     renderTurn({ role: 'assistant', content: mode === 'reset'
-      ? '本位客户的操作已撤回，对话已重置，请重新核验身份。'
-      : '已换一位客户，新对话已就绪，请核验身份。' })
+      ? ui('本位客户的操作已撤回，对话已重置，请重新核验身份。')
+      : ui('已换一位客户，新对话已就绪，请核验身份。') })
   } catch (error) {
-    renderTurn({ role: 'assistant', content: `未完成重置：${error.message}` })
+    renderTurn({ role: 'assistant', content: ui`未完成重置：${error.message}` })
   } finally {
     customerResetting = false
     reconnecting = false
     $('reset').disabled = $('new-customer').disabled = false
     $('talk').disabled = !resetSucceeded
-    $('talk').innerHTML = '开始语音通话'
+    $('talk').innerHTML = ui('开始语音通话')
     $('talk').className = ''
     if (resetSucceeded) connect()
-    else $('status').textContent = '重置未完成，请重试；通话已暂停'
+    else $('status').textContent = ui('重置未完成，请重试；通话已暂停')
   }
 }
 
 subscribeState()
 connect()
 await pullMessages()
-// 兜底轮询：SSE 只推业务状态，对话要靠 WS 事件触发拉取。
-// 万一某个事件没到，这个五秒一次的轮询保证界面不会一直空着。
+// 폴백 폴링: SSE는 비즈니스 상태만 푸시하며, 대화는 WS 이벤트에 의해 트리거되어 조회됩니다. 어떤 이벤트가 누락되더라도 5 초마다 한 번씩 폴링하여
+// 인터페이스가 빈 화면으로 남지 않도록 보장합니다.
 setInterval(pullMessages, 5_000)
 </script>
 </body>

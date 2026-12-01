@@ -1,18 +1,18 @@
 node_modules/
 .env.local
 runtime/
-# 抽取缓存。一次抽取要跑 3 遍模型约一分钟，缓存下来刷新页面不用重抽；
-# 但它是本机产物，policy 一改就失效，不该进版本库。
+# 캐시 추출: 한 번의 추출은 모델이 약 1분 동안 3회 실행되며, 캐싱된 데이터를 통해 페이지를 새로고침할 때 다시 추출하지 않아도 됩니다. 그러나 이는 로컬
+# 생성물이므로 정책(policy)이 변경되면 무효화되므로 버전 관리 시스템에 포함해서는 안 됩니다.
 console/.cache/
-# 网关运行时目录（会话历史、任务状态）。conversation_history.restored 会从
-# 这里恢复上一轮对话 —— 调试探针时要先清掉它，否则模型会认为任务已在办理。
+# 게이트웨이의 세션 기록과 작업 상태를 담는 런타임 디렉터리다. conversation_history.restored가 여기서 이전 대화를 복원하므로 진단을 다시
+# 실행하기 전에 비운다. 그렇지 않으면 모델은 이전 작업이 여전히 진행 중이라고 판단한다.
 .runtime/
 
-# 双进程组各自的运行时目录（bootstrap/start.mjs 按域分开，否则两组的对话历史会串）
+# 각 프로세스 그룹의 런타임 디렉토리는 bootstrap/start.mjs에 따라 도메인별로 분리되어야 합니다. 그렇지 않으면 두 그룹의 대화 기록이 섞일 수 있습니다.
 .runtime-*/
-# 配置台的变更审计与自动备份；里面可能含管理员尚未提交的业务规则。
+# 설정 콘솔의 변경 감사 기록과 자동 백업. 관리자가 아직 제출하지 않은 업무 규칙이 들어 있을 수 있다.
 .runtime-console/
-# 数据库编辑前的自动备份
+# 데이터베이스 편집 전 자동 백업
 domains/*/db.backup.json
 
 # Optional evaluation output; keep scripts/cases, not generated runs.

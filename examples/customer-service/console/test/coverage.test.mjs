@@ -9,13 +9,12 @@ const load = (domain, file) => JSON.parse(
   readFileSync(new URL(`../../domains/${domain}/${file}`, import.meta.url), 'utf8'),
 )
 const guardsOf = domain => load(domain, 'guards.json')
-// 【db 要用装载后的，不能用文件原文】
-// 文件里的 deliveredAt 是绝对日期，而 state-store 装载时会按 _anchorDate
-// 平移到今天（见 anchorToToday）。拿原文算天数得到的是「造数据那天」的天数，
-// 和运行时不一致 —— 覆盖度检查判的是运行时能不能走到，所以必须用装载后的。
+// 【데이터베이스에는 로드된 데이터를 사용해야 합니다. 파일 원문을 사용할 수 없습니다】: 파일 내 deliveredAt는 절대 날짜이고, state-store가
+// 로드할 때 _anchorDate를 기준으로 오늘로 평이 이동합니다(anchorToToday 참조). 원문으로 일수를 계산하면 "데이터 생성 당시"의 일수가 되어
+// 실행 시점과 불일치합니다. 커버리지 검증은 실행 시점에 해당 규칙을 적용할 수 있는지를 판단하므로 반드시 로드된 데이터를 사용해야 합니다.
 const dbOf = domain => new CustomerService().snapshot(`cov-${domain}`, domain).db
 
-// ── 覆盖度 ──
+// ── 커버리지 ──
 
 test('两个域的初始数据都能覆盖全部规则', () => {
   for (const domain of ['retail', 'airline']) {
@@ -26,9 +25,8 @@ test('两个域的初始数据都能覆盖全部规则', () => {
 })
 
 test('顶层键是 decisions 不是 tables', () => {
-  // 【这条守着一个真实的坑】我第一版凭记忆写成 guards.tables，
-  // 于是整个检查一行都没跑到 —— 两个域都返回「全部覆盖」。
-  // 那个「全绿」看起来像好消息，实际是检查压根没工作。
+  // 【이 규칙은 실제 버그를 막아줍니다】: 제 첫 번째 버전에서 guards.tables를 기억에 의존해 작성했더니, 전체 검증 로직이 실행되지 않았습니다. 두 도메인
+  // 모두 "전체 커버"로 반환되어 '모두 초록색'으로 보였지만, 실제로는 검사가 아예 작동하지 않았던 것입니다.
   const guards = guardsOf('retail')
   assert.ok(guards.decisions, 'guards.decisions 应该存在')
   assert.equal(guards.tables, undefined, '如果这里有 tables，说明结构变了，coverage.mjs 要跟着改')
@@ -52,7 +50,7 @@ test('决策表引用了没出现过的订单状态时报缺口', () => {
   assert.equal(result.ok, false)
   const gap = result.gaps.find(item => item.value === 'refunding')
   assert.ok(gap)
-  // 缺口要说清是哪几行引用的 —— 管理员得知道去改哪
+  // 누락된 값을 참조하는 행을 함께 알려 관리자가 어디를 수정해야 하는지 찾을 수 있게 한다.
   assert.ok(gap.sources.some(text => text.includes('cancellable')))
 })
 
@@ -67,13 +65,12 @@ test('枚举里有库里用不到的取值时报缺口', () => {
 })
 
 test('时限改成没有样本能落进去时报缺口', () => {
-  // 【泛化之后判据变了，这条测试跟着换】
-  // 旧判据是「边界两侧都要有样本」，所以把时限改大（样本全落在期限内）会红。
-  // 新判据是「这一行有没有样本能命中」—— 改大反而更容易命中，测不出来了。
+  // 일반화 후 판정 기준이 바뀌어 테스트도 수정했다. 이전에는 경계 양쪽에 샘플이 필요해 기한을 늘려 모든 샘플이 기한 안에 들면 실패했다. 이제 해당 행에 맞는 샘플
+  // 하나만 있으면 되므로 기한을 늘려도 실패하지 않는다.
   //
-  // 真正能测到新判据的：把某个类别的时限改成一个窄到没有样本的区间。
-  // digital 类的签收天数是 1/2/4/4/23/50，把窗口改成 0 天就没有样本能落进去
-  //（<= 0 要求当天签收，而最小的是 1 天）。
+  // 실제 새로운 판정 기준을 검증할 수 있는 방법은 특정 클래스의 시간 제한을 샘플이 하나도 들어갈 만큼 좁은 구간으로 변경하는 것입니다. 예를 들어, digital
+  // 클래스의 수령 일수는 1/2/4/4/23/50으로 설정되어 있는데, 윈도우를 0 일로 변경하면 샘플이 하나도 해당되지 않습니다 (<= 0은 당일 수령을 요구하지만
+  // 최소값은 1 일이기 때문입니다).
   const guards = structuredClone(guardsOf('retail'))
   for (const rule of guards.decisions.return_window.rules) {
     if (rule.when?.daysSinceDelivery && rule.when?.category === 'digital') {
@@ -97,13 +94,13 @@ test('缺口带修复建议，不只报问题', () => {
 })
 
 test('布尔类输入不查库', () => {
-  // hasFlownSegment: 'true' 是算出来的，不是库里的字段 ——
-  // 拿它去库里找会报一堆假缺口。
+  // hasFlownSegment: 'true'는 데이터베이스에 저장된 필드가 아니라 계산된 값입니다. 이 값을 기준으로 데이터베이스에서 조회하면 가짜 누적을 보고받게
+  // 됩니다.
   const result = checkCoverage(guardsOf('airline'), dbOf('airline'))
   assert.ok(!result.gaps.some(gap => gap.value === 'true' || gap.value === 'false'))
 })
 
-// ── 数据库校验 ──
+// ── 데이터베이스 검증 ──
 
 test('两个域的初始数据引用自洽', () => {
   for (const domain of ['retail', 'airline']) {
@@ -119,8 +116,7 @@ test('订单指向不存在的商品会被拦', () => {
   const result = validateDatabase('retail', db)
   assert.equal(result.ok, false)
   assert.match(result.errors[0].path, /orders\[0\]\.items\[0\]\.productId/)
-  // 【每条错误都要说后果】只说「引用错误」的话，
-  // 管理员不知道这会让演示怎么坏掉，也就不会当真。
+  // "각 오류의 결과를 명시하라": 단순히 "참조 오류"라고만 하면 관리자가 데모가 어떻게 파손되는지 알 수 없어 이를 진지하게 받아들이지 않을 것입니다.
   assert.match(result.errors[0].hint, /商品名/)
 })
 
@@ -142,7 +138,7 @@ test('主键重复会被拦 —— 它比缺失更隐蔽', () => {
 })
 
 test('已签收但没有签收时间会被拦', () => {
-  // 退货时限全靠它算 —— 缺了那条规则会走兜底行。
+  // 반품 기한을 계산할 때 이 값이 필요하다. 값이 없으면 해당 규칙은 기본 행을 따른다.
   const db = dbOf('retail')
   const order = db.orders.find(item => item.status === 'delivered')
   delete order.deliveredAt
@@ -169,7 +165,7 @@ test('航段指向不存在的航班会被拦', () => {
 })
 
 test('航班主键是航班号加日期，不是航班号', () => {
-  // 同一航班号可以有多天 —— get_flight_status 里也这么处理的。
+  // 동일한 항공편 번호에는 여러 날짜가 있을 수 있습니다. get_flight_status 에서도 이를 동일하게 처리합니다.
   const db = dbOf('airline')
   const first = db.flights[0]
   db.flights[1].flightNo = first.flightNo
@@ -209,7 +205,7 @@ test('缺集合时不往下查 —— 否则噪声压过真问题', () => {
   delete db.products
   const result = validateDatabase('retail', db)
   assert.equal(result.ok, false)
-  // 只报「缺 products」这一条，不报几十条「商品不存在」
+  // 오직 "products가 누락됨"이라는 한 가지 오류만 보고하고, 수십 개의 "상품 없음" 오류는 제외합니다.
   assert.equal(result.errors.length, 1)
   assert.match(result.errors[0].message, /缺少集合 products/)
 })

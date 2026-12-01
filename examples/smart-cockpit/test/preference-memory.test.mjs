@@ -65,7 +65,7 @@ async function fixture(t) {
 }
 
 // This supplies the memory tool call explicitly. Whether a live model extracts
-// "我爱吃烧烤" and calls memory by itself is a separate live acceptance check.
+// “나는 바비큐를 좋아해”라는 말에 모델이 스스로 memory를 호출하는지는 별도의 라이브 인수 테스트로 확인한다.
 test('an existing memory tool write survives provider reconstruction and reaches a fresh same-owner context', async t => {
   const root = await fixture(t)
   const firstService = memoryServiceAt(root)

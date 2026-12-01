@@ -242,12 +242,11 @@ test('reloads from disk when another instance updated the shared file', t => {
   const root = mkdtempSync(join(tmpdir(), 'frontend-notes-shared-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const filePath = join(root, 'frontend-notes.json')
-  // 桌面版与 CLI 双开时是两个进程各持一个 store 实例读写同一文件。
+  // 데스크톱 버전과 CLI가 동시에 실행될 때 두 프로세스는 동일한 파일을 읽기/쓰기 위해 각자 하나의 스토어 인스턴스를 보유합니다.
   const cli = new FrontendNotesStore({ filePath })
   const desktop = new FrontendNotesStore({ filePath })
   cli.add('owner-a', { list: '购物清单', items: ['牛奶'] })
-  // 另一实例写入后，本实例的下一次读写要先看到磁盘上的最新内容，
-  // 而不是用自己的旧缓存整份覆盖回去。
+  // 다른 인스턴스가 다시 쓰인 후, 이 인스턴스의 다음 읽기/쓰기는 디스크의 최신 내용을 먼저 확인해야 하며, 자신의 오래된 캐시 전체를 덮어써서는 안 됩니다.
   desktop.add('owner-a', { list: '购物清单', items: ['面包'] })
   const merged = cli.show('owner-a', '购物清单')
   assert.deepEqual(merged.items.map(item => item.text), ['牛奶', '面包'])

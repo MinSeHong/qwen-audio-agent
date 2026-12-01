@@ -1,5 +1,5 @@
-// qwen-audio-agent 文本 CLI:连接网关 /api/realtime,打字对话 + 任务管理。
-// 与 Web/TUI 同一会话体系;不采音(connect 时 voiceEnabled=false,回复以文字流呈现)。
+// qwen-audio-agent 텍스트 CLI는 게이트웨이의 /api/realtime에 접속해 텍스트 대화와 작업 관리를 제공한다. Web/TUI와 같은 세션 체계를
+// 쓰고, 연결 시 voiceEnabled=false로 오디오 입력을 끈 상태에서 답변을 텍스트 스트림으로 받는다.
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import WebSocket from 'ws'
@@ -122,7 +122,7 @@ export async function runCli(options = parseArguments(process.argv.slice(2))) {
     reconnect: false,
     configure: () => ({
       type: 'connect',
-      voiceEnabled: true,  // 启用输出通道以接收任务播报;CLI 不发音频、忽略音频帧
+      voiceEnabled: true,  // 작업 알림 수신을 위해 출력 채널을 켠다. CLI는 오디오를 전송하지 않고 수신한 오디오 프레임도 무시한다.
       textOnly: true,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       locale: 'zh-CN',
@@ -149,8 +149,8 @@ export async function runCli(options = parseArguments(process.argv.slice(2))) {
     },
     onEvent: event => {
       if (event.type === 'audio.delta') {
-      // 文本客户端不放音频,但需要回执播放状态:
-      // 网关把 assistant 转写押到 playback.started 之后才下发(与播放同步的设计)。
+      // 텍스트 클라이언트는 음성을 재생하지 않아도 재생 상태는 회신해야 한다. 게이트웨이는 음성과 동기화하기 위해 playback.started 이후에 어시스턴트의 전사를
+      // 전달한다.
       const responseId = String(event.responseId || '')
       if (responseId && !startedResponses.has(responseId)) {
         startedResponses.add(responseId)

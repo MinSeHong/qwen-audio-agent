@@ -8,8 +8,8 @@ import { PreferenceCandidatePool } from '../src/memory/learning/preference-candi
 
 const DAY = 24 * 60 * 60_000
 
-// 与 managed-backend.test.mjs 同一个判据：Windows 用 ACL 管权限，不暴露 POSIX
-// mode 位，chmod(0o600) 之后 mode & 0o777 仍是 0o666，写死断言必挂。
+// managed-backend.test.mjs와 동일한 판정 기준: Windows는 ACL로 권한을 관리하므로 POSIX 모드 비트를 노출하지 않으며,
+// chmod(0o600) 후 mode & 0o777이 여전히 0o666가 되므로 하드코딩된 어설션은 반드시 실패한다.
 function assertPrivateMode(filePath) {
   if (process.platform !== 'win32') {
     assert.equal(statSync(filePath).mode & 0o777, 0o600)
@@ -39,15 +39,15 @@ function build(filePath, { startAt = Date.parse('2026-08-01T09:00:00Z') } = {}) 
   }
 }
 
-// 攒够生效条件：确认 2 次且跨 2 个会话
+// 적용 조건 충족: 2회 확인 및 2 개의 세션 간격
 function qualify(pool, { field = 'response_length', value = 'brief' } = {}) {
   pool.observe({ ownerId: 'u1', sessionId: 's0', field, value, quote: '简短点' })
   pool.observe({ ownerId: 'u1', sessionId: 's1', field, value, quote: '别啰嗦' })
 }
 
 test('basis 一并穿越重启，否则重启后就答不出这条画像的来历', () => {
-  // 和落盘漏字段是同一类错：不写进序列化，机制照常跑，只是判据静默消失，
-  // 用户追问「你怎么知道我是老师的」时无从回答。
+  // 과 로우판 누락 필드는 같은 종류의 오류입니다: 직렬화에는 포함되지 않지만 메커니즘은 정상적으로 작동하며, 판단 기준이 조용히 사라집니다. 사용자가 '너가 어떻게
+  // 내가 선생인지 알았는지'라고 묻는 질문에 답할 수 없습니다.
   const filePath = scratch()
   const first = build(filePath)
   first.pool.observe({
@@ -66,7 +66,7 @@ test('basis 一并穿越重启，否则重启后就答不出这条画像的来�
 })
 
 test('早先落盘的证据没有 basis 时给空串，不作废已攒的确认', () => {
-  // basis 是后加的字段。把缺它的旧记录判为无效会把用户攒了几周的确认全部清零。
+  // basis는 후방 추가된 필드입니다. 이 필드가 없는 기존 레코드를 무효로 하면 사용자가 몇 주 동안 쌓아온 확인 정보가 모두 초기화됩니다.
   const filePath = scratch()
   writeFileSync(filePath, JSON.stringify({
     version: 2,
@@ -80,7 +80,7 @@ test('早先落盘的证据没有 basis 时给空串，不作废已攒的确认'
         sessions: ['s0', 's1'],
         firstAt: Date.parse('2026-08-01T09:00:00Z'),
         lastAt: Date.parse('2026-08-01T09:00:00Z'),
-        // 旧格式：只有 sessionId 与 quote
+        // 구형 형식: sessionId와 quote만 있음
         evidence: [{ sessionId: 's0', quote: '我教语文' }],
         state: 'tentative',
       }],
@@ -98,7 +98,7 @@ test('早先落盘的证据没有 basis 时给空串，不作废已攒的确认'
 test('survives a restart so cross-session evidence keeps accumulating', () => {
   const filePath = scratch()
 
-  // 第一段进程：只有一个会话，还差跨会话那一项
+  // 첫 번째 프로세스: 세션이 하나뿐이며, 세션 간 항목이 아직 누락됨
   const first = build(filePath)
   first.pool.observe({
     ownerId: 'u1',
@@ -108,7 +108,7 @@ test('survives a restart so cross-session evidence keeps accumulating', () => {
   })
   assert.equal(first.pool.promotable('u1').length, 0)
 
-  // 进程重启：新建 store 与 pool，读同一个文件
+  // 프로세스 재시작: 동일한 파일을 읽으며 새로운 store와 pool을 생성합니다.
   const second = build(filePath, { startAt: first.at() })
   const [restored] = second.pool.list('u1')
   assert.ok(restored, '重启后槽位必须还在')
@@ -117,7 +117,7 @@ test('survives a restart so cross-session evidence keeps accumulating', () => {
   assert.equal(restored.confirm, 1)
   assert.deepEqual(restored.sessions, ['s0'])
 
-  // 接着在第 2 个会话确认 —— 这正是纯内存实现永远做不到的
+  // 다음으로 2번째 세션에서 확인 — 이것이 바로 순수 메모리 구현이 결코 달성할 수 없는 부분입니다.
   second.pool.observe({
     ownerId: 'u1',
     sessionId: 's1',
@@ -148,7 +148,7 @@ test('persists the blocklist so a rejected slot stays rejected', () => {
 
   const second = build(filePath, { startAt: first.at() })
   assert.equal(second.pool.blocked('u1', 'response_length', 'brief'), true)
-  // 重启后再观察同一取值仍然被忽略
+  // 재시작 후에도 동일한 값이 여전히 무시됨
   assert.equal(
     second.pool.observe({
       ownerId: 'u1',
@@ -225,7 +225,7 @@ test('quarantines a corrupt file and keeps running on an empty pool', () => {
   assert.match(warnings[0].message, /不是有效的 JSON/)
   assert.ok(warnings[0].quarantinePath)
   assert.equal(readFileSync(warnings[0].quarantinePath, 'utf8'), '{ this is not json')
-  // 隔离之后仍然可以正常写入
+  // 격리 후에도 정상적으로 쓰기 가능
   pool.observe({
     ownerId: 'u1',
     sessionId: 's1',
@@ -243,8 +243,8 @@ test('quarantines a file with an unexpected shape', () => {
   assert.match(warnings[0].message, /格式无效/)
 })
 
-// v1 是自由文本 trait + 计数模型，与 v2 的槽位模型不兼容。若版本号没跟着升，
-// v1 文件会被当成 v2 逐条校验、全部丢弃，静默变成空池 —— 必须走隔离并告警。
+// v1은 자유 텍스트 trait + 카운팅 모델을 사용하며, v2의 슬롯 모델과 호환되지 않습니다. 버전 번호가 상승하지 않은 경우 v1 파일은 v2 로서 각
+// 항목별로 검증되어 모두 버려지고 침묵적으로 빈 풀이 됩니다. 반드시 격리를 수행하고 경고를 발생시켜야 합니다.
 test('quarantines a v1 candidate file instead of silently emptying the pool', () => {
   const filePath = scratch()
   writeFileSync(filePath, JSON.stringify({
@@ -273,18 +273,18 @@ test('drops individual malformed slots without losing the rest', () => {
     version: 2,
     owners: {
       u1: [
-        { field: 'response_length', value: '' }, // 无取值，整条丢弃
-        { field: 'not_a_field', value: 'x' }, // 未知字段，丢弃
-        { field: 'response_length', value: 'somehow_invalid' }, // 枚举外取值，丢弃
-        null, // 非对象，丢弃
+        { field: 'response_length', value: '' }, // 값이 없으면 전체를 버림
+        { field: 'not_a_field', value: 'x' }, // 알려지지 않은 필드, 버림
+        { field: 'response_length', value: 'somehow_invalid' }, // 외부 열거값을 가져와서 버림
+        null, // 객체가 아님, 버림
         {
           field: 'occupation',
           value: '中学语文老师',
           confirm: 3,
-          sessions: ['s1', 's1', 's2'], // 重复会话需去重
+          sessions: ['s1', 's1', 's2'], // 중복된 세션은 중복 제거해야 합니다.
           lastAt: Date.parse('2026-08-01T09:00:00Z'),
-          state: 'weird', // 非法状态回落 tentative
-          evidence: [{ quote: 'x'.repeat(200) }], // 超长原话需截断
+          state: 'weird', // 불법 상태 복귀 (임시)
+          evidence: [{ quote: 'x'.repeat(200) }], // 길게 된 원문을 잘라내야 합니다.
         },
       ],
     },
@@ -319,13 +319,13 @@ test('recomputes the key from field and value so hand edits cannot desync it', (
   const { pool } = build(filePath)
   const [slot] = pool.list('u1')
   assert.notEqual(slot.key, 'bogus-key')
-  // key 重算后，markPromoted 用重算的 key 才能命中
+  // key를 재계산한 후, markPromoted가 재계산된 key 로만 매칭될 수 있다.
   assert.ok(pool.markPromoted('u1', slot.key))
 })
 
 test('keeps serving from memory when the disk write fails', () => {
-  // 用普通文件占住父目录的位置，确保 Windows / macOS / Linux 都会稳定触发
-  // 写失败。不要依赖 /proc 或 POSIX 权限位：Windows 上这些路径和权限语义不同。
+  // 일반 파일로 부모 디렉토리의 위치를 점유하여, Windows/macOS/Linux 모두에서 안정적으로 쓰기 실패를 유발합니다. /proc 또는 POSIX 권한
+  // 비트에 의존하지 마세요: Windows에서는 이 경로와 권한의 의미가 다릅니다.
   const directory = mkdtempSync(join(tmpdir(), 'qwaudio-candidates-write-failure-'))
   const parentFile = join(directory, 'not-a-directory')
   writeFileSync(parentFile, 'blocks directory creation', 'utf8')
@@ -344,9 +344,9 @@ test('keeps serving from memory when the disk write fails', () => {
     field: 'response_length',
     value: 'brief',
   })
-  // 内存里照常工作
+  // 메모리에서 정상적으로 작동합니다.
   assert.equal(pool.list('u1').length, 1)
-  // 持久化被关掉并给出告警，但服务没崩
+  // 지속화가 꺼졌고 경고가 발생했지만, 서비스가 다운되지 않았습니다.
   assert.equal(store.enabled(), false)
   assert.equal(warnings.length >= 1, true)
   assert.equal(pool.health().persistenceEnabled, false)
@@ -368,8 +368,8 @@ test('runs purely in memory when no store is injected', () => {
   assert.equal(health.persistenceEnabled, false)
 })
 
-// 职业本身稳定，但「半年前只观察到一次」这种残留证据不能一直等着被凑满，
-// 否则用户换了工作、偶然再匹配一次就会让过时的值直接生效。
+// 직업 자체는 안정적이지만, '6개월 전에 한 번만 관찰했다'라는 잔류 증거를 계속 채우기만 기다려서는 안 되며, 그렇지 않으면 사용자가 직장을 옮기고 우연히 다시
+// 매칭되면 구식 값이 바로 적용된다.
 test('stale evidence resets the confirm count across a restart', () => {
   const filePath = scratch()
   const first = build(filePath)
@@ -381,7 +381,7 @@ test('stale evidence resets the confirm count across a restart', () => {
     quote: '我在学校教语文',
   })
 
-  // 91 天后再观察一次：确认次数必须从头算，不能直接凑成 2 就生效
+  // 91일 후 다시 관찰: 횟수는 처음부터 세어야 하며, 단순히 2 회가 되어야만 유효해진다.
   const second = build(filePath, { startAt: first.at() + 91 * DAY })
   second.pool.observe({
     ownerId: 'u1',
@@ -406,7 +406,7 @@ test('detects an external write through mtime and content hash', () => {
   })
   assert.equal(store.hasChanged(), false)
 
-  // 模拟另一个 Gateway 改了同一个文件
+  // 다른 게이트웨이가 같은 파일을 수정했습니다.
   writeFileSync(filePath, JSON.stringify({
     version: 2,
     owners: {

@@ -11,9 +11,8 @@ export function toolResult(content, state, changed, data = {}) {
   }
 }
 
-// 语音里念不了长列表。返回条数超过 limit 时截断，并把「还有多少条」
-// 写进文本 —— 让模型有话可说（「还有 5 个，要听吗」），
-// 而不是自己决定念几个。计划 §7.3 的「返回时裁到 3 条」落在这里。
+// 긴 목록을 음성으로 모두 읽기 어려워 limit을 넘으면 결과를 자르고 남은 개수를 본문에 넣는다. “5개가 더 있는데 들어 보시겠어요?”처럼 안내할 수 있다.
+// 계획 §7.3에 따른 반환 시 3건 제한을 여기서 적용한다.
 export function truncateForVoice(items, limit = 3) {
   if (items.length <= limit) return { shown: items, rest: 0 }
   return { shown: items.slice(0, limit), rest: items.length - limit }
@@ -29,7 +28,6 @@ export function pageForVoice(items, rawPage, limit = 3) {
     total: items.length, hasMore: start + shown.length < items.length }
 }
 
-// 曾经这里有个 guardVerified，写死「必须已核验身份」。
-// 前置条件已经搬到 domains/*/guards.json，由 guards.mjs 的
-// checkPreconditions 求值 —— 管理员改配置就能改变哪些工具需要先核验什么。
-// 留这段注释是因为「为什么这个文件里没有权限检查」值得说明。
+// 이전에 이 파일의 guardVerified가 본인 확인을 항상 요구했다. 지금은 domains 아래 도메인별 guards.json에 전제 조건을 두고
+// guards.mjs의 checkPreconditions에서 평가한다. 관리자가 설정으로 도구별 확인 요건을 바꿀 수 있으므로 이 파일에서는 권한을 중복 검사하지
+// 않는다.

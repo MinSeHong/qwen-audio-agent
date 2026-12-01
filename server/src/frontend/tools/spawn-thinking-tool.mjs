@@ -4,8 +4,7 @@ export const spawnThinkingTool = {
   type: 'function',
   function: {
     name: SPAWN_THINKING_TOOL_NAME,
-    // 客户定制点：只修改后台 Agent 的能力描述。固定调用规则位于
-    // PROMPT.md，参数协议由下方 schema 定义。
+    // 고객 커스터마이징 포인트: 백엔드 에이전트의 능력 설명만 수정합니다. 고정된 호출 규칙은 PROMPT.md에 있으며, 파라미터 프로토콜은 아래 스키마로 정의됩니다.
     description: '新增一项后台工作，由后台 Agent 利用其工具与执行环境处理请求。新增工作不会替换或取消已有工作。',
     parameters: {
       type: 'object',

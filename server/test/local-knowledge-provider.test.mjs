@@ -29,7 +29,7 @@ function library({ entries = [manual], configured = true } = {}) {
 }
 
 test('conforms to the knowledge retrieval provider contract', () => {
-  // 通过 FrontendKnowledgeRuntime 构造即等于跑了一遍 assertKnowledgeRetrievalProvider
+  // FrontendKnowledgeRuntime를 통해 생성하는 것은 assertKnowledgeRetrievalProvider를 한 번 실행한 것과 같다.
   const runtime = new FrontendKnowledgeRuntime({
     provider: new LocalKnowledgeProvider({ library: library() }),
   })
@@ -71,8 +71,8 @@ test('returns bounded document chunks with private source locators', async () =>
 })
 
 test('takes the owner from trusted context and never from the model', async () => {
-  // 协议明确要求 Provider 不得从模型参数接受租户身份 —— 否则模型报一个别人的
-  // ownerId 就能读到别人的资料。
+  // 프로토콜은 Provider가 모델 파라미터에서 테넌트(임대인) 신분을 받아서는 안 된다고 명시합니다. 그렇지 않으면 다른 사람의 ownerId를 보고 그 사람의
+  // 정보를 읽을 수 있기 때문입니다.
   let seenOwner
   const provider = new LocalKnowledgeProvider({ library: library() })
   const original = provider.library.list.bind(provider.library)
@@ -85,14 +85,14 @@ test('takes the owner from trusted context and never from the model', async () =
   await runtime.search('年费', { ownerId: 'owner' })
   assert.equal(seenOwner, 'owner')
 
-  // 换一个 owner 就查不到同一份资料
+  // 소유자를 변경하면 동일한 자료를 조회할 수 없습니다.
   const other = await runtime.search('年费', { ownerId: 'someone-else' })
   assert.equal(other.status, 'not_found')
   assert.deepEqual(other.results, [])
 })
 
 test('reports unconfigured instead of pretending to be ready', async () => {
-  // 目录没配置时如实报 unconfigured，而不是假装 ready 然后每次检索都空手而归。
+  // 디렉터리가 설정되지 않았을 때 unconfigured를 그대로 보고, 준비된 것처럼 속여 매번 빈손으로 돌아오지 않도록 함.
   const runtime = new FrontendKnowledgeRuntime({
     provider: new LocalKnowledgeProvider({ library: library({ configured: false }) }),
   })

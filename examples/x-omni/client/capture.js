@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { blobToBase64, cameraFrameSize, captureCameraFrame, encodeCameraCanvas,
   stopCameraStream } from '../../../web/src/composer/camera-input.js'
 
@@ -37,7 +38,7 @@ export class VisualCapture {
   }
   async openFile(file) {
     if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      throw new Error('请选择不超过 10 MiB 的 PNG、JPEG 或 WebP 图片')
+      throw new Error(ui('请选择不超过 10 MiB 的 PNG、JPEG 或 WebP 图片'))
     }
     this.stop()
     const generation = this.generation
@@ -49,7 +50,7 @@ export class VisualCapture {
   }
   async capture() {
     const { source, generation } = this
-    if (source === 'none') throw new Error('请先选择并授权摄像头、屏幕或图片')
+    if (source === 'none') throw new Error(ui('请先选择并授权摄像头、屏幕或图片'))
     let blob
     if (this.bitmap) {
       const size = cameraFrameSize(this.bitmap.width, this.bitmap.height)
@@ -59,7 +60,7 @@ export class VisualCapture {
       blob = await encodeCameraCanvas(canvas)
     } else blob = await captureCameraFrame(this.video)
     const image = await blobToBase64(blob)
-    if (generation !== this.generation) throw new Error('视觉来源已切换，请重试')
+    if (generation !== this.generation) throw new Error(ui('视觉来源已切换，请重试'))
     return { source, generation, capturedAt: Date.now(), image }
   }
 }

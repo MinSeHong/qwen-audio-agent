@@ -1,13 +1,14 @@
+import { ui } from "../../i18n.mjs"
 import { COCKPIT_PERSONAS } from '../config/personas'
 import { COCKPIT_VOICES } from '../config/voices'
 
-const WAKE_POSITIONS = ['主驾', '副驾', '左后', '右后']
+const WAKE_POSITIONS = [ui('主驾'), ui('副驾'), ui('左后'), ui('右后')]
 
 export default function PersonaTab({ selectedPersona, onSelectPersona, selectedVoice, onSelectVoice, selectedWake, onSelectWake }) {
   return (
     <>
       <section className="setting-section">
-        <h2 className="section-title">灵魂</h2>
+        <h2 className="section-title">{ui("灵魂")}</h2>
         <div className="persona-grid">
           {COCKPIT_PERSONAS.map(persona => (
             <button
@@ -25,7 +26,7 @@ export default function PersonaTab({ selectedPersona, onSelectPersona, selectedV
       </section>
 
       <section className="setting-section">
-        <h2 className="section-title">音色</h2>
+        <h2 className="section-title">{ui("音色")}</h2>
         <div className="voice-grid">
           {COCKPIT_VOICES.map(voice => (
             <button
@@ -44,7 +45,7 @@ export default function PersonaTab({ selectedPersona, onSelectPersona, selectedV
       </section>
 
       <section className="setting-section">
-        <h2 className="section-title">唤醒位置</h2>
+        <h2 className="section-title">{ui("唤醒位置")}</h2>
         <div className="wake-grid">
           {WAKE_POSITIONS.map(w => (
             <button

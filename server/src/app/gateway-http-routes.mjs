@@ -58,11 +58,11 @@ export function registerGatewayHttpRoutes(app, {
   // This shell contains no Gateway data. It is the only application page that
   // can load before authentication; the pairing code remains in the URL fragment
   // and is therefore never sent in an HTTP request or access log.
-  app.get('/c', (_req, res) => {
+  app.get('/c', (req, res) => {
     res.setHeader('cache-control', 'no-store')
     res.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
     res.setHeader('referrer-policy', 'no-referrer')
-    return res.type('html').send(gatewayBrowserPairingPage())
+    return res.vary('Accept-Language').type('html').send(gatewayBrowserPairingPage(req.acceptsLanguages('en', 'ko', 'zh')))
   })
 
   // Legacy pairing authenticates with a short-lived, one-time ticket created by

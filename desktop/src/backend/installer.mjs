@@ -1,6 +1,5 @@
-// 设置页"安装"按钮的安装编排：并发守卫、脚本确认、进度回调。
-// 与 main.mjs 的 IPC 接线分离，依赖全部注入，保证可单元测试；
-// 安装逻辑本身复用 shared/backend/install.mjs（与 CLI 同一份）。
+// 설정 창의 설치 버튼에서 중복 실행을 막고 스크립트 실행 확인 및 진행 알림을 처리한다.
+// main.mjs의 IPC 연결과 분리해 의존성을 주입하고 CLI와 같은 shared/backend/install.mjs를 사용한다.
 
 import {
   installBackend,

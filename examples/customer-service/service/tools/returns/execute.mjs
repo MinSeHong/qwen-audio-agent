@@ -7,17 +7,15 @@ import {
   createApproval,
 } from '../approval.mjs'
 
-// 【业务规则不在这个文件里，在 domains/*/guards.json】
-// 退货时限表、退款上限、哪些状态能取消，原本都硬编码在这里。
-// 搬到配置之后，管理员在配置台改一个数字就能改变行为 ——
-// 而不是提一个改代码的需求。
+// 반품 기한, 환불 한도, 취소 가능한 상태는 domains 아래 도메인별 guards.json에 정의한다. 이전에는 이 파일에 하드코딩했지만 이제 관리자는 코드
+// 변경 요청 없이 설정 콘솔에서 숫자를 바꿔 동작을 조정할 수 있다.
 //
-// 这里只保留两件事：从 db 取出决策所需的输入（类别、天数、状态、金额），
-// 以及把决策结果翻成给模型看的话。
+// 여기서 두 가지 작업만 수행합니다: DB에서 모델에 필요한 입력(카테고리, 일수, 상태, 금액)을 조회하고, 의사결정 결과를 모델이 이해할 수 있는 형식으로
+// 변환하는 것입니다.
 //
-// 曾经反对「工具级状态机」的理由是「前置条件随场景变、硬编码会把场景差异
-// 写进工具定义、枚举不全那个场景就不能用」。配置化解决前两点；
-// 第三点靠 guards.mjs 的缺省放行解决 —— 漏声明只是少一道保护。
+// 과거에 '도구 레벨 상태 머신'을 반대했던 이유는 '시나리오마다 전제 조건이 달라서 도구 정의에 하드코딩하면 시나리오 차이를 반영할 수 없고, 열거가 빠지면 해당
+// 시나리오를 사용할 수 없다'는 것이었습니다. 구성화가 첫 두 문제를 해결하고, 세 번째 문제는 `guards.mjs`의 기본 허용으로 해결됩니다 — 단순히 보호
+// 단계가 하나 더 생길 뿐입니다.
 
 const CATEGORY_TEXT = Object.freeze({
   apparel: '服饰鞋包',
@@ -56,8 +54,7 @@ function productOf(db, item) {
   return db.products.find(entry => entry.productId === item.productId)
 }
 
-// 退款到账说明来自细则第六条。礼品卡即时、其余 3-7 个工作日。
-// 混合支付要分别说明，否则客户以为全部即时到账。
+// 세칙 제6조에 따라 기프트카드는 즉시, 나머지는 영업일 3~7일 후에 환불된다. 복합 결제에서는 고객이 전액 즉시 환불된다고 오해하지 않도록 결제 수단별로 안내한다.
 function refundNarrative(order, user, amount) {
   const method = user.paymentMethods.find(entry => entry.id === order.payment.methodId)
   if (method?.type === 'gift_card') {
@@ -91,8 +88,8 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
       true, { transferred: true }, `转人工：${reason}`, null)
   }
 
-  // 前置条件改从 guards.json 读。之前是写死的 guardVerified，
-  // 现在管理员可以改「退货到底需要先确认什么」。
+  // 이전에는 고정된 `guardVerified`가 사용되었으나, 이제 `guards.json`에서 설정을 읽도록 변경되었습니다. 관리자가 "반품 처리 전 반드시
+  // 확인해야 할 항목" 을 자유롭게 지정할 수 있습니다.
   const gate = checkPreconditions(guards, name, session)
   if (!gate.ok) {
     return finish(store, sessionId, surface, name, gate.message, false,
@@ -118,7 +115,7 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
   const token = clean(args.approval_token)
 
   if (name === 'cancel_order') {
-    // 哪些状态能取消改从决策表读。之前写死为 status !== 'pending'。
+    // 어떤 상태가 변경된 의사결정표에서 읽을 수 없게 되나요? 이전에 `status !== 'pending'`로 하드코딩되어 있었습니다.
     const cancellable = decide(guards, 'cancellable', { status: order.status })
     if (cancellable.outcome !== 'allow') {
       const detail = cancellable.reason || `当前状态「${STATUS_TEXT[order.status] || order.status}」不允许取消`
@@ -135,8 +132,8 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
         false, {}, null, null)
     }
 
-    // 【超上限的不发令牌】没有令牌就执行不了，所以这条上限不是提示而是拦截。
-    // 阈值现在从 guards.json 的 refund_authority 表里读。
+    // 한도를 넘으면 토큰을 발급하지 않는다. 실행에는 토큰이 필요하므로 경고만 띄우는 것이 아니라 작업을 차단한다. 한도는 guards.json의
+    // refund_authority 표에서 읽는다.
     const authority = decide(guards, 'refund_authority', { amount: order.total })
     if (authority.outcome === 'escalate') {
       return finish(store, sessionId, surface, name,
@@ -186,7 +183,7 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
   }
 
   if (name === 'return_items') {
-    // 哪些状态能退货改从决策表读。
+    // 반품을 허용하는 주문 상태는 결정표에서 읽는다.
     const returnable = decide(guards, 'returnable_status', { status: order.status })
     if (returnable.outcome !== 'allow') {
       return finish(store, sessionId, surface, name,
@@ -218,10 +215,10 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
       }
     }
 
-    // 资格判定：逐件过 return_window 决策表。
-    // 【“policy_gap” 是表里的兜底行，不是代码里的 undefined 分支】
-    // 家具类在 policy 里没写时限，表里也就没有它，兜底行把它导向
-    // 转人工 —— 而不是猜一个天数。这是「不许编造」的机制形态。
+    // 자격 판정: return_window 결정표를 순차적으로 확인합니다.
+    // "policy_gap"은 코드 내의 undefined 분기 가 아닌 테이블의 포괄적 처리 행입니다. 가구 카테고리는 policy에 시간 제한이 명시되지 않아, 해당
+    // 항목이 테이블에 존재하지 않습니다. 이 포괄적 처리 행은 이를 인공 처리로 리디렉션하며 임의의 일수 추측을 방지합니다. 이는 "가짜 데이터 생성 금지" 메커니즘의
+    // 구현 형태입니다.
     const elapsed = daysSince(order.deliveredAt)
     const uncovered = []
     const expired = []
@@ -263,7 +260,7 @@ export function executeReturnsTool(name, args, { store, sessionId, surface }) {
         `退款 ￥${amount.toFixed(2)} 超上限，需转人工`, null)
     }
 
-    // subject 里带上款式：部分退货时，「退耳机」的批准不该能拿去退鼠标。
+    // subject에 품목을 포함해야 부분 반품 시 헤드폰 반품 승인을 마우스 반품에 재사용할 수 없다.
     const subject = `${order.orderId}#${targets.map(item => item.itemId).sort().join(',')}`
     if (!token) {
       const list = targets

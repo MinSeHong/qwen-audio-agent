@@ -15,8 +15,8 @@ This prints the page URL (default `http://127.0.0.1:3101`) and opens it in your
 default browser. The browser asks for microphone permission on first use; allow
 it to enable voice.
 
-The interface follows your browser's preferred language (Chinese or English).
-To override it for a page, add `?lang=zh` or `?lang=en` to the URL.
+The interface supports Korean, English, and Simplified Chinese. The language selector in the chat header saves your choice for this site. Select the browser default to follow your browser's preferred language.
+For a one-page override, add `?lang=ko`, `?lang=en`, or `?lang=zh` to the URL.
 
 Options:
 

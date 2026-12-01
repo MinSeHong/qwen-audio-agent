@@ -1,21 +1,17 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-// 工具调用日志。
+// 도구 호출 로그입니다.
 //
-// 【为什么需要它】排查「模型说了会员号，客服却还在问身份」这类问题时，
-// /api/service/state 的 audit 只给 summary（工具返回的那句话），
-// 看不到【模型到底传了什么参数】—— 而问题往往正在参数上：
-// 工具被调了、返回"需要会员号"，说明 memberId 压根没传进来。
-// 少了这一份日志，只能靠猜或者反复复现。
+// `/api/service/state`의 audit 로그는 요약만 제공하여 모델이 실제로 전달한 파라미터를 확인하기 어렵습니다. 예를 들어, 도구가 호출되었고 "회원
+// 번호가 필요함"이라는 응답을 반환했지만 `memberId`가 전달되지 않았는지 파악할 수 없습니다. 이 로그가 없으면 추측에 의존하거나 반복적으로 재현해야 합니다.
 //
-// 【为什么默认不开】单元测试会把 executeTool 调上千次，默认写盘会让
-// 测试目录里凭空长出文件、也拖慢测试。所以由 service/server.mjs 在
-// 真正以服务进程启动时才设 CS_TOOL_LOG，库被直接 import 时安静。
+// 테스트에서 `executeTool`이 수천 번 호출되므로 디스크에 파일을 직접 쓰는 것은 테스트 디렉토리에 불필요한 파일을 생성하고 테스트 속도를 저하시키기 때문에
+// 기본으로 비활성화됩니다. 서비스 프로세스가 실제로 시작될 때 `service/server.mjs`에서 `CS_TOOL_LOG`를 설정하며, 라이브러리가 직접
+// import될 때는 조용히 동작합니다.
 //
-// 【隐私】参数里有会员号和证件号后四位（库里本来只存后四位，没有完整证件号）。
-// 日志落在 .runtime-logs/ 下，被 .gitignore 的 .runtime-*/ 规则挡住，
-// 不会随 commit 出去。
+// 인수에는 회원 번호와 신분증 번호 끝 네 자리가 들어 있다. 데이터베이스에도 전체 신분증 번호는 보관하지 않는다. 로그는 .runtime-logs/ 아래 저장하며
+// .gitignore의 .runtime-* 디렉터리 패턴에 포함되어 커밋되지 않는다.
 
 let warned = false
 
@@ -27,7 +23,7 @@ export function toolLogPath() {
   return target()
 }
 
-// 结果里 content 可能很长（列一堆航班），日志里截断 —— 要看全文去 audit。
+// 결과에서 `content`가 매우 길 수 있습니다 (여러 항공편 나열). 로그에서는 절단되므로 전체 내용을 확인하려면 감사(audit)를 진행해야 합니다.
 function brief(value, limit = 400) {
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   if (!text) return ''
@@ -41,22 +37,21 @@ export function logToolCall({ name, args, context, result, error, startedAt }) {
     at: new Date().toISOString(),
     ms: startedAt ? Date.now() - startedAt : null,
     domain: context?.domain || null,
-    // 前台=模型直接调，后台=A2A Agent 调。分不清这个，
-    // 就分不清是模型的问题还是后台流程的问题。
+    // 프론트엔드는 모델이 직접 호출하는 방식이고, 백엔드는 A2A 에이전트가 호출하는 방식입니다. 이 둘을 구분하지 못하면 문제가 모델 자체인지 백엔드 프로세스의
+    // 문제인지 파악할 수 없습니다.
     surface: context?.surface || null,
     session: context?.sessionId || null,
     tool: name,
-    // 【完整参数，不截断】这正是这份日志存在的理由。
+    // 이 로그가 존재하는 이유입니다.
     args: args ?? {},
     ...(error
       ? { failed: true, error: String(error?.message || error) }
       : {
           content: brief(result?.content),
-          // 【不要自己编 ok】工具的返回值里没有 ok 字段 —— 审计里那个 ok 是
-          // 各工具自己调 store.appendAudit 时单独写的（identity/execute.mjs
-          // 第 93/108 行两个分支）。在这里推一个 ok 出来只会是个假信号：
-          // 核验失败时它照样是 true。真实信号在 data 里（verified: false、
-          // blocked: 'over_ceiling'、needsApproval: true 这些）。
+          // 도구 반환값에는 `ok` 필드가 없으며, 감사 로그에 표시된 `ok`는 각 도구가 `store.appendAudit`를 호출할 때 별도로 추가한 것입니다
+          // (identity/execute.mjs의 93 행 및 108 행 두 가지 분기 참조). 여기서 `ok`를 직접 추려내면 가짜 신호가 됩니다: 검증 실패 시에도
+          // `true`로 표시됩니다. 실제 상태는 `data` 필드에 있습니다 (`verified: false`, `blocked: 'over_ceiling'`,
+          // `needsApproval: true` 등).
           ...(result?.data ? { data: result.data } : {}),
         }),
   }
@@ -64,8 +59,7 @@ export function logToolCall({ name, args, context, result, error, startedAt }) {
     mkdirSync(dirname(path), { recursive: true })
     appendFileSync(path, `${JSON.stringify(line)}\n`)
   } catch (writeError) {
-    // 【日志失败绝不能影响业务】盘满或没权限时，抱怨一次就闭嘴 ——
-    // 每次调用都打一行会把真正的错误刷掉。
+    // 로그 기록에 실패해도 업무 처리는 계속한다. 디스크가 가득 찼거나 쓰기 권한이 없으면 한 번만 알린다. 호출마다 같은 오류를 기록하면 실제 오류를 찾기 어렵다.
     if (!warned) {
       warned = true
       console.warn(`工具日志写不进 ${path}：${writeError.message}`)

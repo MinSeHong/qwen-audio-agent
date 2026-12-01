@@ -1,5 +1,5 @@
-// 桌面版皮肤存储与导入：Codex pet 包格式（pet.json + spritesheet.webp）。
-// 纯 Node 模块，不依赖 Electron，zip 解压通过注入的系统工具执行。
+// 데스크톱 스킨은 Codex 펫 형식(pet.json 및 spritesheet.webp)으로 저장하고 가져온다.
+// Electron과 독립적으로 동작하며 zip 압축 해제용 시스템 도구는 외부에서 전달받는다.
 
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -23,7 +23,7 @@ import {
 const execFileAsync = promisify(execFile)
 
 const MAX_SPRITESHEET_BYTES = 8 * 1024 * 1024
-// 与 Codex App 的 MAX_PET_FRAMES 对齐。
+// Codex 앱의 MAX_PET_FRAMES 값과 일치시킨다.
 const MAX_PET_FRAMES = 256
 const MAX_ANIMATION_FPS = 60
 const DEFAULT_FRAME_SPEC = Object.freeze({
@@ -41,7 +41,7 @@ function readUInt24LE(buffer, offset) {
   return buffer[offset] | (buffer[offset + 1] << 8) | (buffer[offset + 2] << 16)
 }
 
-// 最小 WebP 头解析，覆盖 VP8X（扩展）、VP8（有损）、VP8L（无损）三种布局。
+// WebP 헤더에서 VP8X(확장), VP8(손실), VP8L(무손실) 레이아웃의 크기를 읽는다.
 export function webpDimensions(buffer) {
   if (
     buffer.length < 30
@@ -295,8 +295,8 @@ export async function importSkin({
   }
 }
 
-// 生效皮肤：内置 id 直接用；导入皮肤需皮肤包仍在（pet.json 存在），
-// 缺失回退 fluid——被选中的皮肤目录被手动删除后不许留下空白悬浮球。
+// 기본 스킨은 ID를 그대로 쓴다.
+// 가져온 스킨의 pet.json이 사라졌으면 fluid로 돌아가 오브가 계속 보이게 한다.
 export function effectiveOrbSkin(orbSkin, { skinsRoot }) {
   if (isBuiltinOrbSkin(orbSkin)) return orbSkin
   if (existsSync(join(skinsRoot, String(orbSkin || ''), 'pet.json'))) {
@@ -307,7 +307,7 @@ export function effectiveOrbSkin(orbSkin, { skinsRoot }) {
 
 export function removeSkin({ id, skinsRoot }) {
   const skinId = String(id || '').trim()
-  // id 模式校验同时排除了路径分隔符，join 不会逃出 skins 目录。
+  // ID 패턴에서 경로 구분자를 제외하므로 join 결과는 skins 디렉터리 안에 있다.
   if (!ORB_SKIN_ID_PATTERN.test(skinId)) {
     throw new Error('皮肤 id 不合法')
   }
@@ -332,7 +332,7 @@ export function listSkins(skinsRoot) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue
     try {
       const info = validateSkinPackage(join(skinsRoot, entry.name))
-      // 目录名必须与 pet.json id 一致，URL 路由按目录名寻址。
+      // URL이 디렉터리 이름으로 리소스를 찾으므로 디렉터리 이름과 pet.json의 ID가 같아야 한다.
       if (info.id !== entry.name) continue
       skins.push({
         id: info.id,
@@ -340,7 +340,7 @@ export function listSkins(skinsRoot) {
         displayName: info.displayName,
       })
     } catch {
-      // 坏包跳过，不影响其他皮肤。
+      // 손상된 패키지만 건너뛰고 다른 스킨은 계속 읽는다.
     }
   }
   return skins.sort((a, b) => a.id.localeCompare(b.id))

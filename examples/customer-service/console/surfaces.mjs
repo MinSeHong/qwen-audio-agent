@@ -1,21 +1,18 @@
 import { toolDefinitions } from '../service/tools/registry.mjs'
 
-// 前后台名单的自动建议。
+// 프론트엔드/백엔드 목록 자동 제안.
 //
-// 【为什么这一项不调模型】判据全部来自 manifest 里已有的事实：
-// readOnlyHint / destructiveHint / monetaryHint、参数个数、是否有 approval_token。
-// 这些是确定的，用规则推比让模型猜稳定得多 —— 而 order_rules 那边的实测
-// 已经说明：能用规则的地方不该交给模型。
+// [왜 이 항목에는 모델을 호출하지 않는가] 모든 판단 기준은 이미 manifest에 있는 사실에서 유래합니다: readOnlyHint /
+// destructiveHint / monetaryHint, 매개변수 개수, approval_token 존재 여부. 이러한 것은 확정된 것이므로 규칙으로 추론하는 것이
+// 모델에 맡기는 것보다 훨씬 안정적입니다 — order_rules 에서의 실제 테스트는 규칙으로 처리할 수 있는 부분은 모델을 사용하지 않아야 함을 보여줍니다.
 //
-// 管理员看到的是【建议 + 理由 + 改动后果】，不是一个既成事实。
-// 每一条都能被推翻，推翻时会显示那样做的代价。
+// 관리자가 보는 것은「제안 + 이유 + 변경 결과」이며 확정된 사실이 아닙니다. 각 항목은 뒤집을 수 있으며 뒤집을 때 그 비용을 표시합니다.
 
 const FRONTEND = 'frontend'
 const BACKEND = 'backend'
 
-// 判据按优先级排列，命中第一条就定。顺序不能随意换：
-// 「有金钱后果」必须先于「单步只读」判断，否则一个既涉款又只读的工具
-// （假如有）会被误放前台。
+// 판단 기준은 우선순위로 정렬되며 첫 번째에 맞는 대로 결정합니다. 순서를 임의로 바꾸지 않아야 합니다: 「금전적 결과」가 반드시 「단일 단계 읽기 전용」보다 먼저
+// 판단되어야 하며, 그렇지 않으면 금전을 다루면서도 읽기 전용인 도구(만약 있다면)가 프론트엔드로 잘못 분류될 수 있습니다.
 const RULES = Object.freeze([
   {
     id: 'needs_approval',
@@ -69,8 +66,8 @@ function countRequired(tool) {
 export function suggestSurfaces(tools = toolDefinitions(BACKEND)) {
   return tools.map(tool => {
     const rule = RULES.find(entry => entry.match(tool))
-    // 兜底走后台：判据都没命中说明这个工具的性质不清楚，
-    // 而「不清楚」时放后台只是慢一点，放前台可能绕过保护。
+    // 백엔드로 fallback: 어떤 판단 기준도 맞지 않으면 이 도구의 성격이 명확하지 않다는 뜻이며, 「명확하지 않을 때」백엔드로 보내는 것은 느리지만 프론트엔드로
+    // 보내면 보호를 우회할 수 있습니다.
     const chosen = rule || {
       id: 'unknown',
       surface: BACKEND,
@@ -80,8 +77,8 @@ export function suggestSurfaces(tools = toolDefinitions(BACKEND)) {
     return Object.freeze({
       name: tool.name,
       title: tool.title,
-      // 导出时必须保留 manifest 的完整 description。第一版只写 title，
-      // 一旦管理员碰过开关，就会把「什么时候调用、怎么念结果」这些说明全抹掉。
+      // 내보낼 때는 manifest의 전체 description을 반드시 유지해야 합니다. 첫 버전에서는 title만 작성했는데, 관리자가 스위치를 건드리면 「언제
+      // 호출하는지, 결과를 어떻게 읽는지」와 같은 설명이 모두 지워집니다.
       description: tool.description || tool.title || tool.name,
       suggested: chosen.surface,
       ruleId: chosen.id,
@@ -98,8 +95,8 @@ export function suggestSurfaces(tools = toolDefinitions(BACKEND)) {
   })
 }
 
-// 把建议（含管理员的推翻）渲染成 gateway/frontend-mcp.json 的内容。
-// overrides 形如 { cancel_order: 'frontend' }。
+// 제안(관리자의 뒤집기를 포함)을 gateway/frontend-mcp.json의 내용으로 렌더링합니다. overrides는 { cancel_order:
+// 'frontend' }와 같은 형식을 따릅니다.
 export function buildFrontendMcp(suggestions, {
   overrides = {},
   serverUrl = '${CS_FRONTEND_MCP_URL}',
@@ -125,8 +122,7 @@ export function buildFrontendMcp(suggestions, {
   }
 }
 
-// 推翻建议的后果清单。导出配置前显示给管理员 ——
-// 让他知道自己在换什么，而不是事后从故障里发现。
+// 추천 설정을 변경할 때의 영향을 정리한다. 설정을 내보내기 전에 관리자에게 보여 주어 어떤 변화가 생길지 미리 확인하게 한다.
 export function overrideWarnings(suggestions, overrides = {}) {
   const warnings = []
   for (const item of suggestions) {
@@ -136,8 +132,7 @@ export function overrideWarnings(suggestions, overrides = {}) {
       name: item.name,
       from: item.suggested,
       to: chosen,
-      // 只有「建议后台却被改到前台」才是安全性问题；
-      // 反方向（建议前台改到后台）只是性能退化。
+      // 백엔드에서 실행하도록 권장한 도구를 프런트엔드로 옮길 때 보안 문제가 생긴다. 반대로 프런트엔드용 도구를 백엔드로 옮기는 것은 성능에만 영향을 준다.
       severity: item.suggested === BACKEND && chosen === FRONTEND ? 'risk' : 'slowdown',
       detail: item.ifOverridden,
     })

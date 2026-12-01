@@ -6,8 +6,8 @@ import {
 } from '../shared/backend/catalog.mjs'
 
 test('Pi declares the always-full-permission capability', () => {
-  // Pi 没有内置沙箱与权限审批，任何配置下都等效 full；该能力必须显式声明，
-  // 配置解析、健康状态与桌面 UI 统一据此展示真实生效的权限。
+  // Pi에는 내장 샌드박스나 권한 승인 기능이 없어 어떤 설정에서도 실제 권한은 full이다. 이 기능을 명시적으로 선언해 설정 해석, 상태 조회, 데스크톱 UI가
+  // 실제 권한을 일관되게 보여 주도록 한다.
   const pi = backendDefinition('pi')
   assert.equal(pi.alwaysFullPermission, true)
   assert.equal(pi.supportsFullPermission, true)

@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useState, useEffect, useRef, useCallback } from 'react'
 import qqMusicIcon from '../assets/qq_music.png'
 
@@ -11,16 +12,16 @@ const PLAYLIST = [
 ]
 
 const SOURCE_LABELS = {
-  qq_music: 'QQ音乐',
-  radio: '广播',
-  bluetooth: '蓝牙',
+  qq_music: ui('QQ音乐'),
+  radio: ui('广播'),
+  bluetooth: ui('蓝牙'),
   usb: 'USB',
   spotify: 'Spotify',
   apple_music: 'Apple Music',
   tunein: 'TuneIn',
   youtube_music: 'YouTube Music',
   caraoke: 'Caraoke',
-  browser: '浏览器音频',
+  browser: ui('浏览器音频'),
 }
 
 function formatTime(s) {
@@ -87,9 +88,9 @@ export default function MusicPanel({ musicState, onPlay, onPause, onNext, onPrev
     <div className="music-panel">
       <div className="music-left">
         <div className="music-source">
-          <img src={qqMusicIcon} alt="QQ音乐" className="music-source-icon" />
+          <img src={qqMusicIcon} alt={ui("QQ音乐")} className="music-source-icon" />
           <span className="music-source-name">{SOURCE_LABELS[source] || source}</span>
-          <span className="music-source-name">{muted ? '静音' : `音量 ${volume}/${volumeMax}`}</span>
+          <span className="music-source-name">{muted ? ui('静音') : ui`音量 ${volume}/${volumeMax}`}</span>
         </div>
         <div className="music-cover-wrap">
           <img className={`music-cover-img ${playing ? 'is-spinning' : ''}`} src={track.cover} alt={track.album} />
@@ -107,23 +108,23 @@ export default function MusicPanel({ musicState, onPlay, onPause, onNext, onPrev
           <span>{formatTime(track.duration)}</span>
         </div>
         <div className="music-controls">
-          <button className="music-ctrl-btn" onClick={cycleMode} aria-label="播放模式" title={mode === 'order' ? '顺序播放' : mode === 'shuffle' ? '随机播放' : '单曲循环'}>
+          <button className="music-ctrl-btn" onClick={cycleMode} aria-label={ui("播放模式")} title={mode === 'order' ? ui('顺序播放') : mode === 'shuffle' ? ui('随机播放') : ui('单曲循环')}>
             <svg viewBox="0 0 24 24" width="20" height="20">{modeIcon}</svg>
           </button>
-          <button className="music-ctrl-btn" onClick={onPrev} aria-label="上一首">
+          <button className="music-ctrl-btn" onClick={onPrev} aria-label={ui("上一首")}>
             <svg viewBox="0 0 24 24" width="24" height="24"><path d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" fill="currentColor" /></svg>
           </button>
-          <button className="music-play-btn" onClick={playing ? onPause : onPlay} aria-label={playing ? '暂停' : '播放'}>
+          <button className="music-play-btn" onClick={playing ? onPause : onPlay} aria-label={playing ? ui('暂停') : ui('播放')}>
             {playing ? (
               <svg viewBox="0 0 24 24" width="32" height="32"><path d="M6 4h4v16H6V4Zm8 0h4v16h-4V4Z" fill="currentColor" /></svg>
             ) : (
               <svg viewBox="0 0 24 24" width="32" height="32"><path d="M8 5v14l11-7L8 5Z" fill="currentColor" /></svg>
             )}
           </button>
-          <button className="music-ctrl-btn" onClick={onNext} aria-label="下一首">
+          <button className="music-ctrl-btn" onClick={onNext} aria-label={ui("下一首")}>
             <svg viewBox="0 0 24 24" width="24" height="24"><path d="M16 6h2v12h-2V6ZM6 6l8.5 6L6 18V6Z" fill="currentColor" /></svg>
           </button>
-          <button className={`music-ctrl-btn ${liked[currentIndex] ? 'is-liked' : ''}`} onClick={toggleLike} aria-label="喜欢">
+          <button className={`music-ctrl-btn ${liked[currentIndex] ? 'is-liked' : ''}`} onClick={toggleLike} aria-label={ui("喜欢")}>
             <svg viewBox="0 0 24 24" width="20" height="20">
               {liked[currentIndex]
                 ? <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35Z" fill="currentColor" />
@@ -135,8 +136,8 @@ export default function MusicPanel({ musicState, onPlay, onPause, onNext, onPrev
       </div>
       <div className="music-right" ref={listRef}>
         <div className="music-list-header">
-          <span className="music-list-title">播放队列</span>
-          <span className="music-list-count">{PLAYLIST.length} 首</span>
+          <span className="music-list-title">{ui("播放队列")}</span>
+          <span className="music-list-count">{PLAYLIST.length} {ui("首")}</span>
         </div>
         {PLAYLIST.map((t, i) => (
           <button

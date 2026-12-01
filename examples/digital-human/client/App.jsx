@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AvatarHero from './AvatarHero.jsx'
 import defaultPreview from './assets/vidu-default-preview.png'
@@ -17,13 +18,13 @@ const SESSION_KEY = 'qwen-audio-agent.digital-human.session'
 const SESSION_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/
 
 const STATUS_LABELS = {
-  connecting: '正在连接',
-  idle: '待命',
-  listening: '正在听',
-  processing: '正在处理',
-  speaking: '正在说话',
-  audio_only: '仅音频（头像降级）',
-  error: '连接异常',
+  connecting: ui('正在连接'),
+  idle: ui('待命'),
+  listening: ui('正在听'),
+  processing: ui('正在处理'),
+  speaking: ui('正在说话'),
+  audio_only: ui('仅音频（头像降级）'),
+  error: ui('连接异常'),
 }
 
 function queryParam(name) {
@@ -56,7 +57,7 @@ function useExampleConfig() {
         const response = await fetch('/api/config')
         const config = await response.json()
         if (!response.ok) throw new Error(config.error?.message || `HTTP ${response.status}`)
-        if (!config.gatewayPath || !config.rendererPath || !config.persona) throw new Error('示例服务配置不完整。')
+        if (!config.gatewayPath || !config.rendererPath || !config.persona) throw new Error(ui('示例服务配置不完整。'))
         publish({ config, notice: null })
       } catch (error) {
         publish({ config: null, notice: error?.message || String(error) })
@@ -90,7 +91,7 @@ export default function App() {
     const file = event.target.files?.[0]
     if (!file) return
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-      setImageError('请选择不超过 4 MB 的 PNG/JPEG/WebP 图片。'); return
+      setImageError(ui('请选择不超过 4 MB 的 PNG/JPEG/WebP 图片。')); return
     }
     try {
       const result = await new Promise((resolve, reject) => {
@@ -100,14 +101,14 @@ export default function App() {
         reader.readAsDataURL(file)
       })
       if (epoch === imageEpoch.current) { setImage(result); setImageError(null) }
-    } catch { if (epoch === imageEpoch.current) setImageError('读取图片失败。') }
+    } catch { if (epoch === imageEpoch.current) setImageError(ui('读取图片失败。')) }
   }
 
   const messagesRef = useRef(null)
   const stickToBottom = useRef(true)
 
   // The whole transport object is passed on purpose: avatarVisualState also
-  // reads micEnabled to tell 正在听 from 待命 while connected.
+  // 연결 중에는 micEnabled를 읽어 듣는 중과 대기 상태를 구분한다.
   const visual = avatarVisualState(avatar)
   const dot = avatarStatusDot(visual)
 
@@ -127,25 +128,25 @@ export default function App() {
 
   const renderMessage = message => (
     <article key={message.id} className={message.role}>
-      <label>{message.role === 'user' ? '你' : 'qwen-audio'}</label>
+      <label>{message.role === 'user' ? ui('你') : 'qwen-audio'}</label>
       <div className="message-body">{message.content}</div>
-      {message.interrupted && <small className="interrupted">已打断</small>}
+      {message.interrupted && <small className="interrupted">{ui("已打断")}</small>}
     </article>
   )
 
   return (
     <main className={`app${vidu ? ' app-vidu' : ''}${desktop ? ' app-desktop' : ''}${overlay ? ' app-overlay' : ''}${settingsOpen ? ' settings-open' : ''}${conversationOpen ? ' conversation-open' : ''}`}>
       {desktop && <div className="desktop-toolbar">
-        <div ref={dragRef} className="desktop-drag">数字人浮窗 · 拖动</div>
+        <div ref={dragRef} className="desktop-drag">{ui("数字人浮窗 · 拖动")}</div>
         {overlay && <>
-          <button aria-expanded={conversationOpen} onClick={() => setConversationOpen(value => !value)}>对话</button>
-          <button aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>设置</button>
+          <button aria-expanded={conversationOpen} onClick={() => setConversationOpen(value => !value)}>{ui("对话")}</button>
+          <button aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}>{ui("设置")}</button>
         </>}
         {desktop.setAlwaysOnTop && <button aria-pressed={alwaysOnTop} onClick={async () => {
           try { setAlwaysOnTop(await desktop.setAlwaysOnTop(!alwaysOnTop)) } catch { /* Window is closing. */ }
-        }}>{alwaysOnTop ? '取消置顶' : '置顶'}</button>}
-        <button onClick={() => { avatar.disconnect(); desktop.quit() }}>关闭</button>
-        {desktop.canSwitchToOrb && <button onClick={() => { avatar.disconnect('switch_to_orb'); desktop.switchToOrb() }}>切换悬浮球</button>}
+        }}>{alwaysOnTop ? ui('取消置顶') : ui('置顶')}</button>}
+        <button onClick={() => { avatar.disconnect(); desktop.quit() }}>{ui("关闭")}</button>
+        {desktop.canSwitchToOrb && <button onClick={() => { avatar.disconnect('switch_to_orb'); desktop.switchToOrb() }}>{ui("切换悬浮球")}</button>}
       </div>}
       <header>
         <div className="brand">
@@ -156,25 +157,25 @@ export default function App() {
           <i className={dot} />
           <span>{STATUS_LABELS[visual] || STATUS_LABELS.idle}</span>
         </div>
-        <button className="ghost" onClick={resetSession}>新会话</button>
+        <button className="ghost" onClick={resetSession}>{ui("新会话")}</button>
         <button
           className="ghost"
           onClick={avatar.start}
           disabled={!config || config.renderer?.enabled === false || avatar.state === 'connecting' || (avatar.state === 'connected' && avatar.rendererAvailable)}
           data-testid="avatar-connect"
         >
-          {avatar.state === 'connected' ? (avatar.rendererAvailable ? '已连接' : '重新连接') : avatar.state === 'connecting' ? '连接中…' : '连接数字人'}
+          {avatar.state === 'connected' ? (avatar.rendererAvailable ? ui('已连接') : ui('重新连接')) : avatar.state === 'connecting' ? ui('连接中…') : ui('连接数字人')}
         </button>
-        <button className="ghost" onClick={avatar.interrupt} disabled={avatar.state !== 'connected'}>打断</button>
-        <button className="ghost" onClick={() => avatar.disconnect()} disabled={avatar.state === 'idle'}>结束</button>
+        <button className="ghost" onClick={avatar.interrupt} disabled={avatar.state !== 'connected'}>{ui("打断")}</button>
+        <button className="ghost" onClick={() => avatar.disconnect()} disabled={avatar.state === 'idle'}>{ui("结束")}</button>
         <button
           className={`voice${avatar.micEnabled ? ' active' : ''}`}
-          aria-label={avatar.micEnabled ? '麦克风静音' : '开启麦克风'}
+          aria-label={avatar.micEnabled ? ui('麦克风静音') : ui('开启麦克风')}
           onClick={avatar.toggleMic}
           disabled={avatar.state !== 'connected'}
           data-testid="avatar-mic"
         >
-          {avatar.micEnabled ? '麦克风静音' : '开启麦克风'}
+          {avatar.micEnabled ? ui('麦克风静音') : ui('开启麦克风')}
         </button>
       </header>
 
@@ -182,14 +183,12 @@ export default function App() {
         <AvatarHero avatar={avatar} personaId={config?.persona || '—'} rendererId={config?.renderer?.id} referenceImage={!image || image === DEFAULT_IMAGE ? defaultPreview : image} />
         {notice && <p className="notice" role="status">{notice}</p>}
         {vidu && <aside className="renderer-settings">
-          <p role="status">Vidu 实验接入：播放原生音视频，但不支持准确的逐回复播放回执，暂不适用于可靠任务播报。
-            打断立即停播并关闭旧直播，下一条回复会重新建立直播，可能增加延迟和费用。
-            连接及待机也可能产生 Vidu/ARTC 费用；结束后挂断。</p>
+          <p role="status">{ui("Vidu 实验接入：播放原生音视频，但不支持准确的逐回复播放回执，暂不适用于可靠任务播报。 打断立即停播并关闭旧直播，下一条回复会重新建立直播，可能增加延迟和费用。 连接及待机也可能产生 Vidu/ARTC 费用；结束后挂断。")}</p>
           {config.renderer?.enabled === false && <p>{config.renderer.reason}</p>}
-          <label>角色图片 HTTPS URL<input disabled={avatar.state !== 'idle' && avatar.state !== 'error'} value={image.startsWith('data:') ? '' : image}
+          <label>{ui("角色图片 HTTPS URL")}<input disabled={avatar.state !== 'idle' && avatar.state !== 'error'} value={image.startsWith('data:') ? '' : image}
             onChange={event => { imageEpoch.current++; setImage(event.target.value); setImageError(null) }} placeholder={DEFAULT_IMAGE} /></label>
-          <label>或上传（最多 4 MB，连接前选择）<input disabled={avatar.state !== 'idle' && avatar.state !== 'error'} type="file" accept="image/png,image/jpeg,image/webp" onChange={upload} /></label>
-          {image.startsWith('data:') && <small>已选择上传图片</small>}
+          <label>{ui("或上传（最多 4 MB，连接前选择）")}<input disabled={avatar.state !== 'idle' && avatar.state !== 'error'} type="file" accept="image/png,image/jpeg,image/webp" onChange={upload} /></label>
+          {image.startsWith('data:') && <small>{ui("已选择上传图片")}</small>}
           {imageError && <p role="alert">{imageError}</p>}
         </aside>}
 
@@ -208,8 +207,8 @@ export default function App() {
           {avatar.messages.length
             ? avatar.messages.map(renderMessage)
             : <div className="empty">
-              <b>试着说</b>
-              <span>说话或输入文字开始</span>
+              <b>{ui("试着说")}</b>
+              <span>{ui("说话或输入文字开始")}</span>
             </div>}
         </div>
       </section>

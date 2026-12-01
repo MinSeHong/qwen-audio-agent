@@ -46,7 +46,7 @@ test('records a session and finds it again by topic', () => {
 test('matches a topic despite punctuation and case drift in the query', () => {
   const digests = pool()
   digests.record({ ownerId: OWNER, sessionId: 's_a', topics: ['LOCOMO 评测'], gist: '跑了一轮' })
-  // ASR 转写的标点和大小写很随意，用户说出口的词不会和记录逐字相同
+  // 음성 인식 전사문의 문장 부호와 대소문자는 일정하지 않다. 사용자가 말한 단어가 기록과 글자 단위로 일치한다고 가정할 수 없다.
   for (const keyword of ['locomo', 'LOCOMO，', 'locomo 评测', '评测']) {
     assert.equal(
       digests.search({ ownerId: OWNER, keyword }).length,
@@ -71,7 +71,7 @@ test('ranks a topic hit above a gist-only hit', () => {
     gist: '专门跑了一轮',
   })
   const found = digests.search({ ownerId: OWNER, keyword: 'LOCOMO' })
-  // 用户说出口的词更可能是话题名，命中 topics 的更相关
+  // 사용자가 직접 말한 단어가 주제명일 가능성이 높으므로 topics에서 일치한 항목에 더 높은 관련성을 부여한다.
   assert.deepEqual(found.map(item => item.session), ['s_topic', 's_gist'])
 })
 
@@ -118,7 +118,7 @@ test('never stores sensitive content', () => {
     null,
   )
   assert.equal(digests.count(OWNER), 0)
-  // 敏感话题被剔掉，其余照常保留
+  // 민감한 주제만 제외하고 나머지는 그대로 유지한다.
   const recorded = digests.record({
     ownerId: OWNER,
     sessionId: 's_b',
@@ -132,7 +132,7 @@ test('overwrites instead of appending when the same session is recorded twice', 
   const digests = pool()
   digests.record({ ownerId: OWNER, sessionId: 's_a', topics: ['第一次'], gist: '早先的' })
   digests.record({ ownerId: OWNER, sessionId: 's_a', topics: ['第二次'], gist: '后来的' })
-  // 重连会让同一场触发两次关闭钩子，不能把列表灌满
+  // 재연결로 같은 세션의 종료 훅이 두 번 호출되어도 중복 항목이 목록을 채우면 안 된다.
   assert.equal(digests.count(OWNER), 1)
   assert.deepEqual(digests.search({ ownerId: OWNER })[0].topics, ['第二次'])
 })
@@ -250,7 +250,7 @@ test('quarantines a corrupt file and keeps serving an empty pool', () => {
     assert.deepEqual(digests.search({ ownerId: OWNER }), [])
     assert.equal(warnings.length, 1)
     assert.match(warnings[0].message, /会话摘要/)
-    // 隔离后仍能继续记录
+    // 기존 데이터를 격리한 뒤에도 새 기록을 계속 남길 수 있어야 한다.
     assert.ok(digests.record({ ownerId: OWNER, sessionId: 's_a', topics: ['话题'], gist: '要点' }))
   })
 })
@@ -266,7 +266,7 @@ test('normaliseTopics tolerates junk input', () => {
   assert.deepEqual(normaliseTopics(null), [])
   assert.deepEqual(normaliseTopics('不是数组'), [])
   assert.deepEqual(normaliseTopics([null, '', '  ', '有效']), ['有效'])
-  // 同一话题的不同写法只留一个
+  // 같은 주제를 서로 다르게 표현해도 하나만 남긴다.
   assert.deepEqual(normaliseTopics(['LOCOMO', 'locomo', 'LOCOMO！']), ['LOCOMO'])
 })
 
@@ -283,7 +283,7 @@ test('describeWhen degrades to coarser wording and keeps the exact date', () => 
 })
 
 test('describeWhen uses the client time zone, not the server one', () => {
-  // 同一对时间戳：上海跨了午夜（23:00 → 次日 01:00），洛杉矶没跨（08:00 → 10:00）
+  // 같은 두 시각을 상하이에서는 23시와 다음 날 1시로, 로스앤젤레스에서는 같은 날 8시와 10시로 본다.
   const at = Date.parse('2026-08-25T15:00:00Z')
   const now = Date.parse('2026-08-25T17:00:00Z')
   assert.equal(describeWhen(at, { now, timeZone: 'Asia/Shanghai' }).when, '昨天')
@@ -314,8 +314,7 @@ test('never stores a work status —— it would freeze', () => {
     sessionId: 's_a',
     topics: ['话题'],
     gist: '要点',
-    // 调用方就算传了 status 也必须被丢掉：摘要是冻结的，状态是活的。
-    // 存下来的 running 过几天就是错的，而且不报错。
+    // 호출자가 status를 전달해도 버린다. 요약은 고정되어 있지만 작업 상태는 계속 변하므로 running을 저장하면 며칠 뒤에는 오래된 값을 오류 없이 내보내게 된다.
     work: [{ id: 't1', objective: '那件事', status: 'running' }],
   })
   assert.deepEqual(Object.keys(recorded.work[0]).sort(), ['id', 'objective'])
@@ -323,7 +322,7 @@ test('never stores a work status —— it would freeze', () => {
 
 test('a session with only work and no topics is still worth recording', () => {
   const digests = pool()
-  // 用户只说「帮我跑一下那个」，模型摘不出话题，但活确实派了
+  // 사용자가 ‘그거 좀 실행해 줘’라고만 해 모델이 주제를 추출할 수 없었지만 작업은 실제로 위임됐다.
   const recorded = digests.record({
     ownerId: OWNER,
     sessionId: 's_a',
@@ -344,7 +343,7 @@ test('finds a session by the objective of its work', () => {
     gist: '随便聊聊',
     work: [{ id: 't1', objective: '整理季度报表' }],
   })
-  // 「季度报表」既不在 topics 也不在 gist 里
+  // ‘분기 보고서’는 topics와 gist 어디에도 없다.
   assert.equal(digests.search({ ownerId: OWNER, keyword: '季度报表' }).length, 1)
 })
 
@@ -388,13 +387,13 @@ test('normaliseWork tolerates junk input', () => {
   assert.deepEqual(normaliseWork(null), [])
   assert.deepEqual(normaliseWork('不是数组'), [])
   assert.deepEqual(normaliseWork([null, {}, { objective: '' }]), [])
-  // 没有 id 也收，只是日后查不到状态
+  // id가 없어도 받아들이되 이후에 상태를 조회할 수는 없다.
   assert.deepEqual(normaliseWork([{ objective: '那件事' }]), [{ objective: '那件事' }])
 })
 
 test('reads back a digest written before the work field existed', () => {
   withFile(filePath => {
-    // v1 的老文件没有 work 字段，不该被判为无效整条丢掉
+    // v1 파일에는 work 필드가 없어도 유효하므로 항목 전체를 버리면 안 된다.
     writeFileSync(filePath, JSON.stringify({
       version: 1,
       owners: { [OWNER]: [{ session: 's_old', at: NOW - DAY, topics: ['旧话题'], gist: '旧要点' }] },

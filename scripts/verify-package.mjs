@@ -76,10 +76,9 @@ export function findMissingExportTargets(exportsMap, files) {
   })
 }
 
-// npm 10 在 `npm pack` 时会触发 `prepare` 生命周期脚本,构建工具(vite 等)的
-// 日志会混入 stdout,污染 pack 的 JSON 输出(`--ignore-scripts` 不阻止 prepare)。
-// 这里从 stdout 末尾按括号配对提取最后一个 JSON 块,以兼容前导/尾部噪声,同时
-// 兼容 npm <=10 的数组与 npm >=11 的对象两种结构。
+// npm 10에서 `npm pack` 실행 시 `prepare` 생명주기 스크립트가 트리거되어 빌드 도구(vite 등)의 로그가 stdout에 섞여 pack의
+// JSON 출력(`--ignore-scripts` 로도 방지 불가)을 오염시킵니다. 이 문제는 stdout 끝부분에서 괄호 대칭을 기준으로 마지막 JSON 블록을
+// 추출하여 해결하며, npm <=10의 배열 구조와 npm >=11의 객체 구조를 모두 호환합니다.
 function extractLastJsonBlock(text) {
   let end = -1
   let endChar = ''
@@ -159,6 +158,7 @@ if (isMain) {
     'examples/webrtc/start.mjs',
     'examples/webrtc/index.html',
     'examples/webrtc/client.mjs',
+    'examples/browser-i18n.mjs',
     'examples/webrtc/styles.css',
     'shared/gateway/webrtc.mjs',
     'shared/gateway/webrtc-browser.mjs',
@@ -234,12 +234,13 @@ if (isMain) {
       `npm 成品不应包含 VoiceMem Python 实现或依赖：${bundledVoiceMemPython.join(', ')}`,
     )
   }
-  // desktop/src 默认不发布；下列纯 Node 模块随包交付给嵌入宿主
-  // （对应 package.json exports 的 ./settings、./skin-store、./orb/*）。
+  // `desktop/src` 디폴트 배포 제외; 다음 순수 Node 모듈은 패키지 내장 호스트에 함께 전달됨 (package.json exports의
+  // `./settings`, `./skin-store`, `./orb/*` 참조).
   const publishedDesktopModules = new Set([
     'desktop/src/settings-store.mjs',
     'desktop/src/settings-config.mjs',
     'desktop/src/i18n.mjs',
+    'desktop/src/i18n-ko.mjs',
     'desktop/src/skin-store.mjs',
     'desktop/src/orb-shell.mjs',
     'desktop/src/orb-window.mjs',
@@ -262,7 +263,7 @@ if (isMain) {
     || (file.startsWith('examples/')
       && !file.startsWith('examples/webrtc/')
       && !file.startsWith('examples/ai-passport/')
-      && !['examples/README.md', 'examples/README_ZH.md'].includes(file))
+      && !['examples/README.md', 'examples/README_ZH.md', 'examples/browser-i18n.mjs'].includes(file))
     || file.startsWith('scripts/manual/')
     || file.startsWith('packages/webrtc/')
     || file.startsWith('server/src/transport/webrtc/native/')

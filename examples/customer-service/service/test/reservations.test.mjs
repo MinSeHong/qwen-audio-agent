@@ -7,8 +7,7 @@ import {
   toolDefinitions,
 } from '../tools/registry.mjs'
 
-// 航空域工具的测试。它和 airline.test.mjs 分工不同：
-// 那份测数据与决策表，这份测工具行为。
+// 항공권역 도구의 테스트입니다. airline.test.mjs와 역할이 다릅니다: 전자는 데이터와 의사결정표를 검증하고, 후자는 도구 동작을 검증합니다.
 
 const air = () => {
   const service = new CustomerService()
@@ -87,19 +86,17 @@ test('预览后原预订发生变化，旧改签批准必须失效', async () =>
   assert.deepEqual(snapshot().db, before)
 })
 
-// ── 工具集按域分开 ──
+// 도구 집은 도메인별로 분리됩니다.
 
 test('两个域的工具面只共用身份核验与转人工', () => {
   const retail = new Set(allToolNames('retail'))
   const airline = new Set(allToolNames('airline'))
   const shared = [...retail].filter(name => airline.has(name))
-  // 【共用的只该有这三个】
-  // identity_status / verify_identity —— 判据按域分支，工具名保持一个。
-  // transfer_to_human —— 转人工不是域特有的，每个域都要有出口。
+  // identity_status, verify_identity — 도메인별로 판정 기준을 나누고 도구명은 하나로 유지합니다. transfer_to_human — 인공
+  // 전환은 도메인 특성이 아니므로 모든 도메인에 출구(exit)가 있어야 합니다.
   //
-  // 其余重叠都是错：航空客服不该有 return_items，零售客服不该有
-  // update_baggages。模型看到用不上的工具会去试，试完发现数据对不上，
-  // 那种失败很难归因。
+  // 기타 중복은 모두 오류입니다: 항공 고객 서비스에는 `return_items`가, 소매 고객 서비스에는 `update_baggages`가 있어야 합니다. 모델이
+  // 사용하지 않는 도구를 시도하면 데이터 불일치가 발생하는데, 이러한 실패는 원인을 파악하기 어렵습니다.
   assert.deepEqual(shared.sort(), ['identity_status', 'transfer_to_human', 'verify_identity'])
 })
 
@@ -124,9 +121,8 @@ test('航空前台白名单全是只读或核验', () => {
     const tool = definitions.find(item => item.name === name)
     assert.ok(tool, `${name} 没注册`)
     const { readOnlyHint, destructiveHint, monetaryHint } = tool.annotations
-    // 前台允许两类非只读：verify_identity（只写会话级核验标记）
-    // 和 transfer_to_human（把会话交出去，没有可批准的内容）。
-    // 判据不是「只读」，是【不涉款且不可逆】—— 下面两条断言才是硬的。
+    // 프론트엔드는 비읽기 허용 범위를 두 가지로 제한합니다: verify_identity(세션 수준의 인증 마크만 기록)와 transfer_to_human(인간에게
+    // 세션을 넘기는 것, 승인할 내용이 없음). 판단 기준은 '읽기 전용'이 아니라 '금전 관련이 없고 되돌릴 수 없는 작업'입니다. 아래 두 명제가 핵심 조건입니다.
     assert.ok(readOnlyHint || ['verify_identity', 'transfer_to_human'].includes(name),
       `${name} 在前台但既不只读也不在豁免名单里`)
     assert.equal(destructiveHint, false, `${name} 有不可逆后果，不该在前台`)
@@ -139,10 +135,10 @@ test('调错域的工具时报错说清是哪个域', async () => {
   await assert.rejects(() => call('return_items', {}), /airline 域没有这个工具：return_items/)
 })
 
-// ── 身份核验按域分支 ──
+// 도메인에 따라 본인 확인 절차를 구분한다.
 
 test('航空核验不认邮箱', async () => {
-  // 细则第一条：会员号，或者姓名 + 证件号后四位。邮箱不是航空的判据。
+  // 세칙 제1조. 항공 도메인은 회원 번호 또는 이름과 신분증 번호 끝 네 자리의 조합으로 본인을 확인한다. 이메일은 확인 수단이 아니다.
   const { call } = air()
   const result = await call('verify_identity', { email: 'liming3021@example.com' })
   assert.equal(result.data.verified, false)
@@ -154,7 +150,7 @@ test('会员号核验通过', async () => {
   const result = await call('verify_identity', { memberId: 'CY10023841' })
   assert.equal(result.data.verified, true)
   assert.equal(result.data.customerName, '赵宇')
-  // customerName 给界面用，userId 给后续工具做归属过滤 —— 两个都要有
+  // `customerName`은 인터페이스에 사용되며, `userId`는 후속 도구의 소유자 필터링에 사용됩니다. 두 필드 모두 포함해야 합니다.
   assert.equal(result.data.userId, 'CY10023841')
 })
 
@@ -172,8 +168,7 @@ test('姓名加证件后四位核验通过', async () => {
 })
 
 test('证件后四位单独不能核验', async () => {
-  // 后四位的碰撞概率是万分之一，单独用它等于没核验。
-  // 细则要求「两项同时一致」。
+  // 후 4 자리 충돌 확률은 1만 분의 1로, 이를 단독으로 사용하면 검증 효과가 없습니다. 규정은「두 항목이 동시에 일치해야 함」을 요구하고 있습니다.
   const { call } = air()
   const result = await call('verify_identity', { idTail: '9036' })
   assert.equal(result.data.verified, false)
@@ -187,8 +182,7 @@ test('姓名对但证件后四位错，核验不通过', async () => {
 })
 
 test('核验失败的话术不确认账户是否存在', async () => {
-  // 细则第十条：不得在核验身份前确认或否认某个订单是否存在。
-  // 说「这个会员号不存在」等于泄露了账户存在性。
+  // 세칙 제10조. 신원 확인 전에는 특정 주문이 있는지 없는지도 알려서는 안 된다. “그 회원 번호는 없습니다”라는 답으로도 계정 존재 여부가 노출된다.
   const { call } = air()
   const result = await call('verify_identity', { memberId: 'CY99999999' })
   assert.equal(result.data.verified, false)
@@ -204,7 +198,7 @@ test('identity_status 的方式名按域显示', async () => {
   assert.ok(!/邮箱/.test(status.content), '航空不该显示「邮箱」这个方式名')
 })
 
-// ── 三个只读工具 ──
+// 읽기 전용 도구 세 개.
 
 test('未核验时三个只读工具全被拦', async () => {
   for (const name of ['list_reservations', 'get_reservation', 'get_flight_status']) {
@@ -223,16 +217,15 @@ test('未核验的调用留下红色审计', async () => {
 })
 
 test('列预订只列本人名下的', async () => {
-  // 【条数从库里现算，不写死】原本断言 count === 2（赵宇当时名下两笔）。
-  // 后来为了补覆盖度缺口给他加了一笔，这条就红了 ——
-  // 而它要守的是「只列本人的」，不是「恰好两笔」。
+  // 개수는 저장소에서 계산한다. 예전에는 해당 고객의 주문이 두 건이라 count === 2를 단언했지만 테스트 사례를 하나 더 추가하자 실패했다. 검증할 조건은
+  // 정확히 두 건이 아니라 본인 주문만 표시되는지다.
   const { call, service, session } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const mine = service.snapshot(session, 'airline').db.reservations
     .filter(item => item.userId === 'CY10023841')
   const result = await call('list_reservations', {})
   assert.equal(result.data.count, mine.length)
-  // 别人的一笔都不能出现
+  // 다른 사람의 예약은 한 건도 표시하면 안 된다.
   const others = service.snapshot(session, 'airline').db.reservations
     .filter(item => item.userId !== 'CY10023841')
   for (const item of others) {
@@ -280,7 +273,7 @@ test('航线和日期筛选可匹配往返预订的返程航段', async () => {
 })
 
 test('拿别人的预订号也查不出来', async () => {
-  // 细则第十一条：不得透露其他客户的任何信息。这一条在工具里硬拦。
+  // 세칙 제11조. 다른 고객의 정보는 공개할 수 없으며 도구 자체에서 이 제약을 강제한다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const result = await call('get_reservation', { reservationId: 'CYR8802' })
@@ -292,13 +285,13 @@ test('预订详情算出免费行李额，走 3×3 交叉表', async () => {
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const result = await call('get_reservation', { reservationId: 'CYR8801' })
-  // 赵宇是金卡，CYR8801 是公务舱 → 4 件
+  // 자오위는 골드 회원이고 CYR8801은 비즈니스석이므로 무료 수하물은 4개다.
   assert.match(result.content, /免费额度 4 件/)
   assert.match(result.content, /金卡会员/)
 })
 
 test('预订详情显式说出已飞航段', async () => {
-  // 已飞决定能不能改签、改舱位、退票三件事，而模型看不到 flight.status。
+  // 모델이 `flight.status`를 볼 수 없으므로, 변경 가능 여부는 재예약, 좌석 변경, 환불 세 가지 사항에 따라 결정됩니다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const flown = await call('get_reservation', { reservationId: 'CYR8805' })
@@ -317,8 +310,8 @@ test('预订编号大小写与空格不敏感', async () => {
 })
 
 test('航班状态带出延误时长，但不算补偿', async () => {
-  // 【判定不藏进查询】延误时长交回去，让模型按 delay_compensation 表确认。
-  // 在只读工具里顺手算出「该赔 400」等于把 guards 的职责挪进了查询。
+  // 지연 시간 반환하여 모델이 `delay_compensation` 테이블을 통해 보상 금액 확인하도록 함. 읽기 전용 도구에 "보상금 400 원" 계산 로직
+  // 추가함으로써 가드 역할의 책임을 쿼리로 이전함.
   const { call, service, session } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const result = await call('get_flight_status', {
@@ -327,7 +320,7 @@ test('航班状态带出延误时长，但不算补偿', async () => {
   assert.equal(result.data.status, 'delayed')
   assert.equal(result.data.delayHours, 5)
   assert.match(result.content, /延误 5 小时/)
-  // 不该出现补偿金额
+  // 보상 금액이 표시되어서는 안 됩니다.
   assert.ok(!/400|旅行券/.test(result.content), `顺手算了补偿：${result.content}`)
 })
 
@@ -340,11 +333,10 @@ test('查不到的航班直接说查不到', async () => {
 })
 
 test('同一航班号多天有班时，要求确认而不是猜一天', async () => {
-  // 客户问的是具体某天，答错一天等于答错一个航班。
+  // 고객이 특정 날짜를 물었으므로 하루 오기라도 하면 하나의 항공편으로 간주됩니다.
   //
-  // 【这条要真造出多天数据才测得到】第一版我写完注释就断言
-  // 「现有数据里只有一天，所以应该正常返回」—— 那测的是单天路径，
-  // 和标题说的事完全无关，是条假测试。
+  // 이 테스트는 실제로 여러 일의 데이터를 생성해야만 검증할 수 있다. 첫 번째 버전을 작성했을 때 주석을 달고 단언했다면 "현재 데이터에는 하루만 있으므로 정상적으로
+  // 반환되어야 한다"라고 했을 것이다. 이는 단일 일 경로를 테스트한 것이므로 제목과 전혀 관련이 없는 가짜 테스트가 된다.
   const { call, service, session } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
 
@@ -359,16 +351,15 @@ test('同一航班号多天有班时，要求确认而不是猜一天', async ()
   assert.match(ambiguous.content, new RegExp(`${original.date}、${nextDay}`))
   assert.match(ambiguous.content, /请向客户确认是哪一天/)
 
-  // 给了日期就能定位
+  // 날짜를 제공하면 위치를 찾을 수 있습니다.
   const exact = await call('get_flight_status', { flightNo: 'CY1201', date: nextDay })
   assert.equal(exact.data.found, true)
 })
 
-// ── 退票：五输入决策表 + 两段式批准 ──
+// 항공권 환불. 입력 다섯 개의 결정표와 2단계 승인.
 
-// 【日期不能写死】db.json 里的日期在装载时会按 _anchorDate 平移到今天
-// （见 service/state-store.mjs 的 anchorToToday），所以测试里写 '2026-09-20'
-// 过几天就对不上了。要从会话库里现查。
+// db.json 파일의 날짜는 로딩 시 _anchorDate를 기준으로 오늘로 평이 이동하므로 (service/state-store.mjs의 anchorToToday
+// 참조), 테스트에서 '2026-09-20' 을 하드코딩하면 며칠 뒤에는 맞지 않게 됩니다. 따라서 세션 저장소에서 직접 조회해야 합니다.
 const flightDate = (service, session, flightNo) => service
   .snapshot(session, 'airline').db.flights
   .find(item => item.flightNo === flightNo)?.date
@@ -376,7 +367,7 @@ const flightDate = (service, session, flightNo) => service
 const tokenFrom = result => result.data.approval?.token || null
 
 test('已飞的订单不能退票 —— 已飞优先于一切', async () => {
-  // 五输入表的第一行。排错就会把「公务舱已飞」判成全额退款。
+  // 입력 다섯 개를 받는 표의 첫 행이다. 순서가 잘못되면 이미 탑승한 비즈니스석에 전액 환불을 허용한다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const result = await call('cancel_reservation', { reservationId: 'CYR8805' })
@@ -385,7 +376,7 @@ test('已飞的订单不能退票 —— 已飞优先于一切', async () => {
 })
 
 test('航司取消 → 全额退，且优先于 24 小时窗口', async () => {
-  // CYR8804 出票已超 24 小时、经济舱、无保险 —— 只靠「航司取消」这一条退成。
+  // CYR8804 이티켓이 발행된 지 24 시간 초과, 경제석, 보험 미가입인 경우 — 항공사 취소 사유만으로는 환불 불가.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10077390' })
   const preview = await call('cancel_reservation', { reservationId: 'CYR8804' })
@@ -432,9 +423,8 @@ test('公务舱超 24 小时也能全额退', async () => {
 })
 
 test('走保险退款时原因必须是健康或天气', async () => {
-  // 【表只看有没有买保险，原因要另外校验】
-  // 细则第六条是「购买了旅行保险，且因健康或天气原因」——
-  // 决策表那一行表达不了「且」后面这半句，因为原因不是数据库字段。
+  // 제 6 조는 "여행 보험을 가입하고 건강 또는 날씨로 인한 사고"라고 명시되어 있습니다. 의사결정표의 해당 행은 '건강 또는 날씨'라는 조건이 데이터베이스에 별도의
+  // 필드로 존재하지 않아 이를 표현할 수 없으므로, 이 부분을 별도로 검증해야 합니다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10058127' })
 
@@ -453,8 +443,7 @@ test('走保险退款时原因必须是健康或天气', async () => {
 })
 
 test('公务舱退票不卡原因 —— 它本来就能全额退', async () => {
-  // 只在「靠保险才退得成」时才校验原因。公务舱、24 小时内、航司取消
-  // 这三条本来就能退，不该因为客户说不清原因而拦住。
+  // 보험이 있어야 환불되는 경우에만 사유를 확인한다. 비즈니스석, 발권 후 24시간 이내, 항공사 취소는 원래 환불 가능하므로 고객이 사유를 설명하지 못해도 막지 않는다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10077390' })
   const result = await call('cancel_reservation', {
@@ -487,20 +476,19 @@ test('令牌一次性，第二次用同一枚会被拒', async () => {
   const replay = await call('cancel_reservation', {
     reservationId: 'CYR8806', reason: '健康原因', approval_token: token,
   })
-  // 【这里要断言令牌错误而不是「反正失败了」】
-  // 退票之后 status 变成 cancelled，会被 already_cancelled 先拦住 ——
-  // 那样即使令牌能重放，测试照样绿。所以必须确认拦它的是哪一条。
+  // 여기서는 토큰 오류를 "아무튼 실패했다"고 단언하는 것이 아니라, 실제로 어떤 규칙이 이를 차단했는지 확인해야 합니다. 환불 처리 후 status가
+  // cancelled로 변경되면 already_cancelled가 먼저 걸리게 되는데, 이렇게 하면 토큰 재발행이 가능하더라도 테스트는 여전히 통과하게 됩니다. 따라서
+  // 정확히 어떤 규칙이 이를 막았는지 명시적으로 검증해야 합니다.
   assert.equal(replay.data.blocked, 'already_cancelled')
 })
 
 test('令牌绑定预订号，换一笔用不了', async () => {
-  // 【要挑一对都能退的订单，否则测不到】
-  // 第一版拿 CYR8801 的令牌去退 CYR8805（已飞）—— 已飞会先拦住，
-  // 那样即使令牌完全不校验对象，测试照样绿。
-  // 第二版加了个「占位断言」，同样没测到绑定本身。
+  // 두 주문 모두 취소가 가능한 경우만 선택해야 합니다. 그렇지 않으면 테스트를 수행할 수 없습니다. 첫 번째 버전에서는 CYR8801 토큰을 사용하여
+  // CYR8805(이미 비행 완료)를 취소했습니다. 이미 비행 완료된 주문은 먼저 차단되므로, 토큰이 완전히 검증되지 않더라도 테스트는 정상적으로 통과합니다. 두 번째
+  // 버전에는 '플레이스홀더 어설션'이 추가되었으나, 여전히 바인딩 자체를 확인하지 못했습니다.
   //
-  // 吴敏（CY10077390）名下有两笔都能退：CYR8804（航司取消）与
-  // CYR8808（公务舱）。拿一笔的令牌去退另一笔，才真正暴露绑定语义。
+  // 우민(CY10077390)에게는 항공사 취소 건 CYR8804와 비즈니스석 CYR8808이라는 환불 가능한 예약 두 개가 있다. 한 예약의 토큰으로 다른 예약을
+  // 환불해 봐야 토큰이 특정 예약에 연결됐음을 검증할 수 있다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10077390' })
 
@@ -514,13 +502,11 @@ test('令牌绑定预订号，换一笔用不了', async () => {
   assert.equal(crossUse.data.cancelled, undefined, 'CYR8804 的令牌退掉了 CYR8808')
   assert.equal(crossUse.data.approvalError, 'mismatched_subject')
 
-  // 【错用一次令牌就作废 —— 这是实测到的行为，不是我猜的】
-  // 我先猜「指纹不匹配是拒绝、不消费，所以原令牌还能用」，断言失败；
-  // 读 consumeApproval 才看清 session.pendingApprovals.delete(token)
-  // 在指纹校验【之前】—— 令牌一经出示就作废，无论用对没用对。
+  // 잘못 사용한 토큰도 즉시 소진된다. 지문이 다르면 거부만 하고 토큰은 남는다고 예상한 테스트가 실패했다. consumeApproval에서
+  // session.pendingApprovals.delete(token)을 지문 검사보다 먼저 실행하므로 토큰을 제시한 순간 사용 결과와 무관하게 소진된다.
   //
-  // 这个顺序是对的：否则拿一枚令牌可以逐个订单试，直到蒙对一个。
-  // 代价是客户批准过的那笔要重新批准一次，而那比让人试探安全。
+  // 이 순서는 맞습니다: 그렇지 않으면 토큰 하나를 가져와서 주문을 하나씩 시도해 볼 수 있습니다. 비용은 승인된 거래가 다시 승인되어야 하지만, 이는 사람으로
+  // 테스트하는 것보다 안전합니다.
   const retry = await call('cancel_reservation', {
     reservationId: 'CYR8804', approval_token: token,
   })
@@ -535,8 +521,8 @@ test('退票后余额与状态都变了，礼品卡即时到账', async () => {
     .find(item => item.userId === 'CY10091455')
     .paymentMethods.find(item => item.type === 'gift_card').balance
 
-  // CYR8803 是经济舱、无保险、超 24 小时 —— 但航班延误 5 小时不影响退款资格，
-  // 所以它退不成。换 CYR8807 也退不成。这里改用航司取消那笔来验余额。
+  // CYR8803는 비즈니스 클래스, 보험 없음, 24 시간 초과 — 하지만 지연 5 시간은 환불 자격에 영향을 주지 않으므로 환불이 안 됩니다. CYR8807으로
+  // 변경해도 환불 불가. 여기서는 항공사 취소로 잔액 확인을 대체합니다.
   const preview = await call('cancel_reservation', { reservationId: 'CYR8803' })
   assert.equal(preview.data.blocked, 'not_refundable', '延误不构成退款理由')
   assert.equal(
@@ -567,11 +553,11 @@ test('每次退票调用都留审计，包括被拦下的', async () => {
   assert.equal(last.ok, false)
 })
 
-// ── 加行李：3×3 交叉表 + 超额费 ──
+// 수하물 추가. 3×3 교차표와 초과 요금.
 
 test('行李只能增不能减', async () => {
-  // 细则第五条。传更小的数不是「参数错误」，是业务上不允许 ——
-  // 话术要让模型能向客户解释，而不是重试。
+  // 제 5 조: 더 작은 수를 전달하는 것은 '파라미터 오류'가 아니라 비즈니스적으로 허용되지 않음 — 모델이 고객에게 설명할 수 있도록 문구를 작성해야 하며,
+  // 재시도하지 말아야 함.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const result = await call('update_baggages', { reservationId: 'CYR8803', totalBags: 0 })
@@ -580,7 +566,7 @@ test('行李只能增不能减', async () => {
 })
 
 test('超出免费额度按件收费，额度走 3×3 表', async () => {
-  // 周涛是普通会员，CYR8803 是经济舱 → 免费 1 件；加到 3 件超 2 件 × 80 = 160
+  // 일반 회원 저우타오의 CYR8803은 일반석이므로 수하물 1개까지 무료다. 3개로 늘리면 초과 2개 × 80 = 160이다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const preview = await call('update_baggages', { reservationId: 'CYR8803', totalBags: 3 })
@@ -596,7 +582,7 @@ test('超出免费额度按件收费，额度走 3×3 表', async () => {
 })
 
 test('免费额度内不收费', async () => {
-  // 赵宇金卡 + 公务舱 → 免费 4 件，从 2 加到 3 件不超额
+  // 자오위는 골드 회원이고 비즈니스석이므로 수하물 4개까지 무료다. 2개에서 3개로 늘려도 허용량 이내다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const preview = await call('update_baggages', { reservationId: 'CYR8801', totalBags: 3 })
@@ -617,7 +603,7 @@ test('加行李后总额与交易流水都变了', async () => {
   assert.equal(after.payment.transactions.at(-1).amount, 160)
 })
 
-// ── 改签 ──
+// 항공편 변경.
 
 test('特价经济舱不可改签', async () => {
   const { call } = air()
@@ -630,11 +616,11 @@ test('特价经济舱不可改签', async () => {
 })
 
 test('经济舱改签收 200 手续费', async () => {
-  // 【这条是反证补出来的】把 change_fee 表里 economy 的 200 改成 0，
-  // 55 条测试全绿 —— 因为只测过公务舱（免费）那一格。
-  // 一张表只测一格等于没测这张表。
+  // 이것은 반증으로 추가된 내용입니다: `change_fee` 테이블의 `economy` 값을 200에서 0으로 변경합니다.
+  // 55 개의 테스트가 모두 녹색으로 표시됨 — 이는 비즈니스 클래스(무료) 항목만 테스트했기 때문입니다. 하나의 표에서 한 칸만 테스트하는 것은 그 표를 전혀
+  // 테스트한 것과 같습니다.
   //
-  // 周涛的 CYR8803 是经济舱，CAN → CTU。同航线另有 CY2312。
+  // 저우타오의 CYR8803은 CAN → CTU 일반석 예약이다. 같은 노선에 CY2312도 있다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const preview = await call('update_flights', {
@@ -643,13 +629,13 @@ test('经济舱改签收 200 手续费', async () => {
   assert.equal(preview.data.fee, 200, '经济舱改签手续费应为 200')
   assert.match(preview.content, /经济舱改签手续费 ￥200\.00/)
 
-  // 差价：CY2310 economy 760 → CY2312 economy 790，补 30
+  // CY2310 economy 760에서 CY2312 economy 790으로 변경하므로 차액 30을 추가로 납부한다.
   assert.equal(preview.data.diff, 30)
 
   const done = await call('update_flights', {
     reservationId: 'CYR8803', flightNo: 'CY2312', approval_token: tokenFrom(preview),
   })
-  // 手续费 200 + 差价 30 = 230
+  // 수수료 200과 차액 30을 합하면 230이다.
   assert.match(done.content, /共收取 ￥230\.00/)
 })
 
@@ -668,8 +654,7 @@ test('公务舱改签免手续费，只收差价', async () => {
 })
 
 test('改签不能改变航线', async () => {
-  // 细则第三条。这一条不在决策表里 —— 它不是可调参数，
-  // 是改签这个动作的定义。
+  // 세칙 제3조는 의사결정표에 포함되지 않습니다. 이는 조정 가능한 매개변수가 아니라, 변경 예약이라는 동작의 정의입니다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const result = await call('update_flights', {
@@ -706,18 +691,17 @@ test('改到同一班会被拦', async () => {
   assert.equal(result.data.blocked, 'same_flight')
 })
 
-// ── 改舱位 ──
+// 좌석 등급 변경.
 
 test('改舱位比改签宽松：特价经济舱也能改', async () => {
-  // 细则第四条：所有订单都可以改舱位，包括特价经济舱。
-  // 这一点和「特价经济舱不可改签」刻意分成两张表。
+  // 세칙 제4조에 따라 특가 일반석을 포함한 모든 예약의 좌석 등급을 변경할 수 있다. 특가 일반석의 항공편 변경을 금지하는 규칙과 구분해 별도 표에 둔다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10058127' })
   const preview = await call('update_cabin', {
     reservationId: 'CYR8802', cabin: 'economy',
   })
   assert.equal(preview.data.needsApproval, true)
-  // CY1203 特价经济 720 → 经济 1080
+  // CY1203 특가 일반석 720 → 일반석 1080.
   assert.equal(preview.data.diff, 360)
 
   const done = await call('update_cabin', {
@@ -745,7 +729,7 @@ test('改成当前舱位会被拦', async () => {
 })
 
 test('降舱退差价', async () => {
-  // CYR8801 公务舱 2600 → 经济舱 980，退 1620
+  // CYR8801 비즈니스석 2600에서 일반석 980으로 변경하면 1620을 환불한다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10023841' })
   const preview = await call('update_cabin', {
@@ -755,7 +739,7 @@ test('降舱退差价', async () => {
   assert.match(preview.content, /将退差价 ￥1620\.00/)
 })
 
-// ── 延误补偿 ──
+// 항공편 지연 보상.
 
 test('延误 5 小时发 400 元，走档位表', async () => {
   const { call } = air()
@@ -772,8 +756,7 @@ test('延误 5 小时发 400 元，走档位表', async () => {
 })
 
 test('同一预订只能发一次补偿', async () => {
-  // 细则第七条。状态记在预订上 —— 靠模型记住「刚才发过了」
-  // 是守不住的，尤其在长通话里。
+  // 세칙 제7조. 지급 여부는 예약에 기록한다. 특히 긴 통화에서 이미 지급했다는 사실을 모델 기억에만 맡길 수 없다.
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const preview = await call('send_certificate', { reservationId: 'CYR8803' })
@@ -802,15 +785,15 @@ test('没有延误的预订不发补偿', async () => {
 })
 
 test('搜航班排除已经过去的日期', async () => {
-  // 【只靠 status 过滤不够】延误航班保留 status=delayed（补偿判定要读它），
-  // 但它们的日期在过去 —— 延误是已经发生的事。不加日期过滤的话，
-  // CAN→CTU 会把昨天那班延误的航班列成"可改签目标"，客户选了才发现改不过去。
+  // status 만으로 필터링하는 것은 충분하지 않습니다. 지연된 항공편은 status=delayed로 유지되지만 (보상 판단 시 이를 읽음), 해당 날짜는
+  // 과거입니다. 날짜 필터를 추가하지 않으면 CAN→CTU는 어제 지연된 항공편을 "변경 가능 대상"로 나열하게 되며, 고객이 선택한 후 변경이 불가능함을 발견하게
+  // 됩니다.
   const { call, service, session } = air()
   await call('verify_identity', { memberId: 'CY10091455' })
   const result = await call('search_flights', { from: 'CAN', to: 'CTU', cabin: 'economy' })
   const flights = service.snapshot(session, 'airline').db.flights
-  // 【本地日期，不用 toISOString】后者给的是 UTC 日期，北京时间早上八点前
-  // 它还是"昨天" —— 那样这条断言会在每天固定的时段里假红。实现里同理。
+  // 로컬 날짜를 사용하며 `toISOString()`를 사용하지 않습니다. 후자는 UTC 날짜를 반환하므로, 베이징 시간 오전 8 시 이전에는 여전히 "어제"로
+  // 표시됩니다. 이 경우 해당 명제가 매일 특정 시간대에 가짜 빨간색으로 표시될 수 있습니다. 구현 부분도 동일하게 처리합니다.
   const now = new Date()
   const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     + `-${String(now.getDate()).padStart(2, '0')}`
@@ -822,11 +805,11 @@ test('搜航班排除已经过去的日期', async () => {
     assert.ok(!result.content.includes(flight.flightNo),
       `列出了已经过去的航班 ${flight.flightNo}（${flight.date}）`)
   }
-  // 同时这条航线必须还搜得到东西，否则改签演示就断了。
+  // 동시에 이 노선에서 물품을 검색할 수 있어야 하며, 그렇지 않으면 변경 예약 시연이 끊길 것입니다.
   assert.ok(result.data.count > 0, 'CAN→CTU 没有可订航班，改签会搜到空')
 })
 
-// ── 搜航班 ──
+// - 항공편 검색 -
 
 test('搜航班只返回有余量且可订的', async () => {
   const { call } = air()
@@ -834,7 +817,7 @@ test('搜航班只返回有余量且可订的', async () => {
   const result = await call('search_flights', {
     from: 'PVG', to: 'PEK', cabin: 'basic_economy',
   })
-  // CY1203 的 basic_economy 余量是 0，不该出现
+  // CY1203 기본 경제량 (basic_economy)은 0 이므로 표시되어서는 안 됩니다.
   assert.ok(!/CY1203/.test(result.content), '列出了满舱的航班')
   assert.ok(result.data.count > 0)
 })
@@ -861,7 +844,7 @@ test('搜航班排除已飞与已取消', async () => {
   const { call } = air()
   await call('verify_identity', { memberId: 'CY10077390' })
   const result = await call('search_flights', { from: 'SZX', to: 'XIY', cabin: 'economy' })
-  // CY3405 已被航司取消，不该作为改签目标
+  // CY3405이 항공사로부터 취소되었으므로 재편입 대상이 되어야 합니다.
   assert.ok(!/CY3405/.test(result.content), '列出了已取消的航班')
 })
 

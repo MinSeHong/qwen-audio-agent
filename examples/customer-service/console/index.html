@@ -95,6 +95,7 @@
   td.mono, th.mono { font-family: var(--mono); font-size: 12.5px; }
   tr.catchall td { background: #e0a33a10; }
   tr.catchall td:first-child::after { content: ' 兜底'; color: var(--warn); font-size: 11px; }
+  :lang(ko) tr.catchall td:first-child::after { content: ' 기본 규칙'; }
 
   .policy {
     font-family: var(--mono); font-size: 12.5px;
@@ -143,12 +144,12 @@
   .diff-path { font-family: var(--mono); color: var(--accent); font-size: 12px; }
   .decision-note { color: var(--dim); font-size: 12px; margin-top: 7px; }
 
-  /* 桌面端不让整个页面滚：header 固定占自己的布局空间，下面左右两栏各滚各的。
-     这样点击右侧 policy 行只动右栏，不会把左边正在编辑的卡片带走。
-     窄屏由上面的 media query 恢复普通页面滚动，避免两个很矮的滚动框。 */
+  /* 데스크톱에서는 전체 페이지를 스크롤하지 않고, 헤더는 고정된 레이아웃 공간을 차지하고 아래쪽은 좌우 컬럼이 각각 독립적으로 스크롤합니다.
+     이렇게 하면 오른쪽 policy 행을 클릭할 때 왼쪽에 있는 편집 중인 카드가 함께 이동하지 않습니다.
+     좁은 화면에서는 media query로 일반 페이지 스크롤을 복원하여 두 개의 매우 낮은 스크롤 영역을 피합니다. */
   section { scroll-margin-top: 12px; }
 
-  /* 首屏遮罩 */
+  /* 초기 화면 오버레이 */
   #gate {
     position: fixed; inset: 0; z-index: 50; display: flex;
     align-items: center; justify-content: center;
@@ -173,11 +174,11 @@
 </style>
 </head>
 <body>
-<!-- 首屏：先选系统。
-     【为什么要一个遮罩而不是只留那个下拉】
-     下拉菜单里默认选中的那一项看上去像「当前就是零售」，
-     而管理员可能根本没注意到还有另一个系统。先选一次把这个选择变成显式的；
-     选完之后头部那个下拉仍然可用，不用反复回首屏。 -->
+<!-- 초기 화면: 먼저 시스템을 선택합니다.
+     드롭다운과 별도로 시작 화면에 오버레이를 두는 이유.
+     드롭다운 메뉴에서 기본적으로 선택된 항목은 '현재가 리테일이다'처럼 보이지만,
+     관리자는 다른 시스템의 존재조차 모를 수 있습니다. 이 선택을 명시적으로 만들어야 합니다.
+     선택 후에도 상단 드롭다운은 계속 사용 가능하므로 화면 상단을 반복해서 돌아갈 필요가 없습니다. -->
 <div id="gate">
   <div class="gate-card">
     <h2>选一个客服系统</h2>
@@ -227,6 +228,11 @@
 </main>
 
 <script type="module">
+import { createExampleTranslator, localizeExamplePage } from "/browser-i18n.mjs"
+import korean from "/ko.mjs"
+const ui = createExampleTranslator(korean)
+localizeExamplePage(ui)
+
 const $ = id => document.getElementById(id)
 
 const el = (tag, cls, html) => {
@@ -248,58 +254,58 @@ const state = {
   surfaces: null,
   dirty: false,
   preview: null,
-  // 管理员把某个工具挪到另一面的记录。不直接改 suggestions ——
-  // 「建议」和「决定」要分开存，否则改回来时不知道原建议是什么。
+  // 관리자가 특정 도구를 다른 쪽으로 옮긴 기록을 저장합니다. suggestions를 직접 수정하지 않습니다. '권장'과 '결정'은 별도로 저장해야 나중에 되돌릴 때
+  // 원래 권장값이 무엇인지 알 수 있기 때문입니다.
   overrides: {},
 }
 
-// —— 每条项目怎么显示 ——
+// —— 각 항목의 표시 방법 ——
 
-function labelOf(item) {
+function labelOf(item, format = ui) {
   switch (item.kind) {
-    // name 是机器键（如 change_fee_economy），管理员先看到的应该是业务含义。
-    // 机器键仍会在下面的说明里保留，方便和 guards.json 对照。
+    // name은 기계 키(예: change_fee_economy)이므로, 관리자가 먼저 보는 것은 비즈니스 의미를 나타내는 것입니다. 기계 키는 아래 설명에서 그대로
+    // 유지되어 guards.json과 대조할 수 있습니다.
     case 'threshold': return `${item.applies_to || item.name} = ${item.value} ${item.unit || ''}`
-    case 'window': return `${item.category} = ${item.days} 天`
+    case 'window': return format`${item.category} = ${item.days} 天`
     case 'escalation': return item.trigger
     case 'order': return `${item.before} → ${item.after}`
-    case 'lookup': return `${item.name}（${(item.inputs || []).join(' × ')}，${(item.rows || []).length} 行）`
+    case 'lookup': return format`${item.name}（${(item.inputs || []).join(' × ')}，${(item.rows || []).length} 行）`
     case 'gap': return item.topic
     default: return item.name || ''
   }
 }
 
 const KIND_TEXT = {
-  threshold: '阈值', window: '时限', escalation: '转人工',
-  order: '顺序', lookup: '交叉表', gap: 'policy 缺口',
+  threshold: ui('阈值'), window: ui('时限'), escalation: ui('转人工'),
+  order: ui('顺序'), lookup: ui('交叉表'), gap: ui('policy 缺口'),
 }
 const DISPUTE_TEXT = {
-  conflicting_values: '不同轮次结论冲突', partial_agreement: '仅部分轮次出现',
-  stable_but_ambiguous: '每轮都出现，但证据不足',
+  conflicting_values: ui('不同轮次结论冲突'), partial_agreement: ui('仅部分轮次出现'),
+  stable_but_ambiguous: ui('每轮都出现，但证据不足'),
 }
 const REVIEW_TEXT = {
-  accepted: '已接受', rejected: '已拒绝',
-  policy_gap: 'Policy 缺口', data_gap: '数据缺口',
+  accepted: ui('已接受'), rejected: ui('已拒绝'),
+  policy_gap: ui('Policy 缺口'), data_gap: ui('数据缺口'),
 }
 
 const FIELD_TEXT = {
-  cabin: '舱位', memberTier: '会员等级', amount: '金额', status: '状态',
-  basic_economy: '特价经济舱', economy: '经济舱', business: '公务舱',
+  cabin: ui('舱位'), memberTier: ui('会员等级'), amount: ui('金额'), status: ui('状态'),
+  basic_economy: ui('特价经济舱'), economy: ui('经济舱'), business: ui('公务舱'),
 }
 
 function agreementExplanation(item) {
   const [seen, total] = String(item.agreement || '').split('/').map(Number)
   if (!Number.isFinite(seen) || !Number.isFinite(total)) return ''
   if (item.disputeKind === 'conflicting_values') {
-    return `同一份 Policy 共抽取 ${total} 次，其中 ${seen} 次得到当前结论；其他轮次给出了不同结论。`
+    return ui`同一份 Policy 共抽取 ${total} 次，其中 ${seen} 次得到当前结论；其他轮次给出了不同结论。`
   }
   if (item.disputeKind === 'stable_but_ambiguous') {
-    return `${total} 次抽取都发现了这个问题，但每次都缺少足够证据，不能自动变成规则。`
+    return ui`${total} 次抽取都发现了这个问题，但每次都缺少足够证据，不能自动变成规则。`
   }
   if (seen < total) {
-    return `同一份 Policy 共抽取 ${total} 次，仅 ${seen} 次抽到这条；它可能是其他轮次漏抽，也可能是这一次多抽。`
+    return ui`同一份 Policy 共抽取 ${total} 次，仅 ${seen} 次抽到这条；它可能是其他轮次漏抽，也可能是这一次多抽。`
   }
-  return `${total} 次抽取都得到相同结论，并且能落回 Policy 原文。`
+  return ui`${total} 次抽取都得到相同结论，并且能落回 Policy 原文。`
 }
 
 function configuredLanding(item) {
@@ -310,7 +316,7 @@ function configuredLanding(item) {
       return {
         kind: 'threshold',
         same: Number(thresholds[item.name]) === Number(item.value),
-        detail: `单值阈值 ${item.name} 当前为 ${thresholds[item.name]}${item.unit || ''}`,
+        detail: ui`单值阈值 ${item.name} 当前为 ${thresholds[item.name]}${item.unit || ''}`,
       }
     }
     const tables = state.guards?.tables || []
@@ -327,10 +333,10 @@ function configuredLanding(item) {
       if (rule) {
         const when = Object.entries(rule.when || {})
           .map(([name, value]) => `${FIELD_TEXT[name] || name}=${FIELD_TEXT[value] || value}`)
-          .join('、') || '兜底'
+          .join('、') || ui('兜底')
         return {
           kind: 'decision', same: true, policyLine: table.policyLine,
-          detail: `决策表 ${table.name} 已配置「${when} → ${rule.then}${item.unit || ''}」`,
+          detail: ui`决策表 ${table.name} 已配置「${when} → ${rule.then}${item.unit || ''}」`,
         }
       }
     }
@@ -338,45 +344,45 @@ function configuredLanding(item) {
   if (item.kind === 'order') {
     const rule = state.configuration.flows.rules.find(candidate =>
       candidate.before === item.before && candidate.after === item.after)
-    if (rule) return { kind: 'flow', same: true, policyLine: rule.policyLine, detail: `流程规则 ${rule.id} 已包含相同顺序` }
+    if (rule) return { kind: 'flow', same: true, policyLine: rule.policyLine, detail: ui`流程规则 ${rule.id} 已包含相同顺序` }
   }
   return null
 }
 
 function candidateMeaning(item) {
   if (item.kind === 'threshold') {
-    const machineKey = item.name ? `（机器键：${item.name}）` : ''
+    const machineKey = item.name ? ui`（机器键：${item.name}）` : ''
     const extra = String(item.name || '').startsWith('change_fee_')
-      ? '这里指固定的改签手续费，不含新旧航班的票价差额。'
-      : '这是工具或决策表会读取的单个数值。'
-    return `含义：${item.applies_to || item.name}取值为 ${item.value}${item.unit || ''}${machineKey}。${extra}`
+      ? ui('这里指固定的改签手续费，不含新旧航班的票价差额。')
+      : ui('这是工具或决策表会读取的单个数值。')
+    return ui`含义：${item.applies_to || item.name}取值为 ${item.value}${item.unit || ''}${machineKey}。${extra}`
   }
-  if (item.kind === 'order') return `含义：后台 Agent 应先完成「${item.before}」，再做「${item.after}」。`
-  if (item.kind === 'gap') return '含义：模型认为 Policy 或演示数据存在空白；确认缺口不会自动创造业务规则。'
+  if (item.kind === 'order') return ui`含义：后台 Agent 应先完成「${item.before}」，再做「${item.after}」。`
+  if (item.kind === 'gap') return ui('含义：模型认为 Policy 或演示数据存在空白；确认缺口不会自动创造业务规则。')
   return ''
 }
 
 function candidateConsequence(item) {
   const landing = configuredLanding(item)
   if (landing?.same) {
-    return `当前运行配置已覆盖：${landing.detail}。即使暂不处理，Agent 仍按这份已有配置运行；处理只会留下审核记录。`
+    return ui`当前运行配置已覆盖：${landing.detail}。即使暂不处理，Agent 仍按这份已有配置运行；处理只会留下审核记录。`
   }
   if (item.kind === 'order') {
-    return '当前运行配置没有这条顺序。不处理不会改变 Agent；接受并应用后，它才会进入后台 Agent 的流程提示。'
+    return ui('当前运行配置没有这条顺序。不处理不会改变 Agent；接受并应用后，它才会进入后台 Agent 的流程提示。')
   }
   if (item.kind === 'threshold' && landing) {
-    return `当前运行配置是：${landing.detail}。不处理会继续使用旧值；接受并应用后才改成候选值。`
+    return ui`当前运行配置是：${landing.detail}。不处理会继续使用旧值；接受并应用后才改成候选值。`
   }
-  return '不处理不会改变 Agent：运行时继续使用上一次已应用的 guards.json / flows.json；这条候选只会留在“未处理”列表。'
+  return ui('不处理不会改变 Agent：运行时继续使用上一次已应用的 guards.json / flows.json；这条候选只会留在“未处理”列表。')
 }
 
 const clone = value => JSON.parse(JSON.stringify(value))
 
 function reviewKey(item) {
-  return item.topicKey || `${item.kind}:${labelOf(item)}`
+  return item.topicKey || `${item.kind}:${labelOf(item, String.raw)}`
 }
 
-function markDirty(note = '有尚未应用的修改') {
+function markDirty(note = ui('有尚未应用的修改')) {
   state.dirty = true
   state.preview = null
   $('export').disabled = false
@@ -423,7 +429,7 @@ function shortHash(text) {
 
 function syncAcceptedCandidate(item, key) {
   const landing = configuredLanding(item)
-  if (landing?.same) return `当前运行配置已覆盖（${landing.detail}）；本次只记录审核结论。`
+  if (landing?.same) return ui`当前运行配置已覆盖（${landing.detail}）；本次只记录审核结论。`
   if (item.kind === 'order') {
     const id = `review-${shortHash(key)}`
     const rules = state.configuration.flows.rules
@@ -439,15 +445,15 @@ function syncAcceptedCandidate(item, key) {
     }
     if (existing) Object.assign(existing, value)
     else rules.push(value)
-    return '已加入下方流程配置；应用后注入后台 Agent。'
+    return ui('已加入下方流程配置；应用后注入后台 Agent。')
   }
   if (item.kind === 'threshold' && Object.hasOwn(state.configuration.guards.thresholds || {}, item.name)) {
     state.configuration.guards.thresholds[item.name] = Number(item.value)
     state.guards = canonicalToDisplay(state.configuration.guards)
-    return `已更新 guards.thresholds.${item.name}。`
+    return ui`已更新 guards.thresholds.${item.name}。`
   }
-  if (item.kind === 'gap') return '已记录缺口；缺口不会自动变成业务规则。'
-  return '已记录裁决；请在下方决策表或执行配置中选择明确落点。'
+  if (item.kind === 'gap') return ui('已记录缺口；缺口不会自动变成业务规则。')
+  return ui('已记录裁决；请在下方决策表或执行配置中选择明确落点。')
 }
 
 function decideCandidate(item, status, key = reviewKey(item)) {
@@ -458,7 +464,7 @@ function decideCandidate(item, status, key = reviewKey(item)) {
     updatedAt: new Date().toISOString(),
   }
   review.updatedAt = new Date().toISOString()
-  let note = `已标记为「${REVIEW_TEXT[status]}」；点击“预览并应用”才会写入。`
+  let note = ui`已标记为「${REVIEW_TEXT[status]}」；点击“预览并应用”才会写入。`
   if (status === 'accepted') note += ` ${syncAcceptedCandidate(item, key)}`
   markDirty(note)
   renderExtract()
@@ -466,8 +472,8 @@ function decideCandidate(item, status, key = reviewKey(item)) {
   renderFlows()
 }
 
-// 搜索命中判定：把一条项目的所有可读字段拼起来搜。
-// 【要包含 quote】管理员常记得的是原文里的说法，而不是我们起的字段名。
+// 검색 히트 판정: 하나의 항목에 포함된 모든 읽기 가능한 필드를 연결하여 검색합니다.
+// [quote를 포함해야 하는 이유] 관리자들은 우리가 지정한 필드명보다는 문서의 원래 표현을 더 잘 기억합니다.
 function matches(item, query) {
   if (!query) return true
   const haystack = [
@@ -486,7 +492,7 @@ function itemCard(item, { dispute = false } = {}) {
   const row = el('div', 'row')
   if (item.agreement) {
     const bad = Number(String(item.agreement).split('/')[0]) < Number(String(item.agreement).split('/')[1])
-    const agreement = el('span', `tag ${bad ? 'warn' : 'agree'}`, `${esc(item.agreement)} 次抽取`)
+    const agreement = el('span', `tag ${bad ? 'warn' : 'agree'}`, ui`${esc(item.agreement)} 次抽取`)
     agreement.title = agreementExplanation(item)
     row.append(agreement)
   }
@@ -502,17 +508,16 @@ function itemCard(item, { dispute = false } = {}) {
   if (item.why) card.append(el('div', 'why', esc(item.why)))
 
   if (item.quote) {
-    // quote 有两种证据强度：逐字匹配，或「适用范围 + 数值」匹配到表格行。
-    // 后者能把“经济舱改签手续费为 200 元”落回 policy 的表格第 35 行，
-    // 但不能假装模型给的是逐字引用，所以界面明确标出定位方式。
+    // quote는 두 가지 증거 강도를 가집니다: 단어별 매칭 또는 '적용 범위 + 수치'로 표의 행을 매칭합니다. 후자는 '경제석 변경 수수료가 200위안이다'라는
+    // 내용을 policy의 표 35번째 행으로 연결할 수 있지만, 모델이 단어별 인용을 제공했다고 착각하지 않도록 인터페이스에서 매칭 방식을 명시적으로 표시합니다.
     const line = item.policyLine
     const source = line
       ? item.evidenceMethod === 'structured'
-        ? `第 ${line} 行（按适用范围 + 数值定位）`
-        : `第 ${line} 行`
-      : '未找到 Policy 原文证据'
+        ? ui`第 ${line} 行（按适用范围 + 数值定位）`
+        : ui`第 ${line} 行`
+      : ui('未找到 Policy 原文证据')
     const quote = el('div', `quote ${line ? '' : 'unverified'}`,
-      `${source} · ${line ? '' : '模型给出的说法：'}${esc(item.quote)}`)
+      `${source} · ${line ? '' : ui('模型给出的说法：')}${esc(item.quote)}`)
     if (line) quote.onclick = () => highlightPolicy(line)
     card.append(quote)
   }
@@ -521,15 +526,15 @@ function itemCard(item, { dispute = false } = {}) {
     const meaning = candidateMeaning(item)
     const landing = configuredLanding(item)
     const help = el('div', `candidate-help ${landing?.same ? 'covered' : 'pending'}`)
-    if (meaning) help.append(el('div', null, `<strong>这是什么：</strong>${esc(meaning.replace(/^含义：/, ''))}`))
-    help.append(el('div', null, `<strong>不处理会怎样：</strong>${esc(candidateConsequence(item))}`))
+    if (meaning) help.append(el('div', null, ui`<strong>这是什么：</strong>${esc(meaning.replace(/^(?:含义：|의미:\s*)/, ''))}`))
+    help.append(el('div', null, ui`<strong>不处理会怎样：</strong>${esc(candidateConsequence(item))}`))
     card.append(help)
   }
 
   for (const other of item.variants || []) {
     const variant = el('div', 'variant')
-    variant.append(el('span', 'tag warn', `${esc(other.agreement || '')} 次抽取`))
-    variant.append(document.createTextNode(` 另一版本：${labelOf(other)}`))
+    variant.append(el('span', 'tag warn', ui`${esc(other.agreement || '')} 次抽取`))
+    variant.append(document.createTextNode(ui` 另一版本：${labelOf(other)}`))
     card.append(variant)
   }
 
@@ -537,8 +542,8 @@ function itemCard(item, { dispute = false } = {}) {
     const current = saved?.status
     const actions = el('div', 'actions')
     const choices = item.kind === 'gap'
-      ? [['policy_gap', '确认为 Policy 缺口'], ['data_gap', '确认为数据缺口'], ['rejected', '模型误判']]
-      : [['accepted', '接受'], ['rejected', '拒绝'], ['policy_gap', '需补 Policy'], ['data_gap', '需补数据']]
+      ? [['policy_gap', ui('确认为 Policy 缺口')], ['data_gap', ui('确认为数据缺口')], ['rejected', ui('模型误判')]]
+      : [['accepted', ui('接受')], ['rejected', ui('拒绝')], ['policy_gap', ui('需补 Policy')], ['data_gap', ui('需补数据')]]
     for (const [status, text] of choices) {
       const button = document.createElement('button')
       button.textContent = text
@@ -548,21 +553,21 @@ function itemCard(item, { dispute = false } = {}) {
     }
 
     const edit = document.createElement('button')
-    edit.textContent = '编辑候选'
+    edit.textContent = ui('编辑候选')
     edit.onclick = () => {
       if (card.querySelector('.candidate-editor')) return
       const editor = document.createElement('textarea')
       editor.className = 'config-editor candidate-editor'
       editor.value = JSON.stringify(item, null, 2)
       const save = document.createElement('button')
-      save.textContent = '保存修改并接受'
+      save.textContent = ui('保存修改并接受')
       save.className = 'primary'
       save.onclick = () => {
         try {
           const edited = JSON.parse(editor.value)
           decideCandidate(edited, 'accepted', key)
         } catch (error) {
-          $('status').textContent = `候选项 JSON 有误：${error.message}`
+          $('status').textContent = ui`候选项 JSON 有误：${error.message}`
         }
       }
       card.append(editor, save)
@@ -571,24 +576,24 @@ function itemCard(item, { dispute = false } = {}) {
 
     if (current) {
       const reset = document.createElement('button')
-      reset.textContent = '撤销裁决'
+      reset.textContent = ui('撤销裁决')
       reset.onclick = () => {
         delete state.configuration.review.items[key]
         state.configuration.flows.rules = state.configuration.flows.rules
           .filter(rule => rule.sourceKey !== key)
-        markDirty('已撤销这条裁决；点击“预览并应用”后落盘。')
+        markDirty(ui('已撤销这条裁决；点击“预览并应用”后落盘。'))
         renderExtract()
         renderFlows()
       }
       actions.append(reset)
-      card.append(el('div', 'decision-note', `当前裁决：${esc(REVIEW_TEXT[current])}`))
+      card.append(el('div', 'decision-note', ui`当前裁决：${esc(REVIEW_TEXT[current])}`))
     }
     card.append(actions)
   }
   return card
 }
 
-// —— 渲染 ——
+// —— 렌더링 ——
 
 function renderExtract() {
   const dispute = $('sec-dispute')
@@ -596,8 +601,8 @@ function renderExtract() {
   dispute.innerHTML = ''
   agreed.innerHTML = ''
   if (!state.extract) {
-    dispute.append(el('h2', null, '抽取结果'))
-    dispute.append(el('div', 'empty', '还没抽取。点右上角「抽取 policy」开始 —— 跑 3 次约需一分钟。'))
+    dispute.append(el('h2', null, ui('抽取结果')))
+    dispute.append(el('div', 'empty', ui('还没抽取。点右上角「抽取 policy」开始 —— 跑 3 次约需一分钟。')))
     return
   }
   const disputed = state.extract.disputed.filter(item => matches(item, state.query))
@@ -606,28 +611,28 @@ function renderExtract() {
   const reviewed = state.extract.disputed.filter(item =>
     Boolean(state.configuration?.review?.items?.[reviewKey(item)]?.status)).length
   dispute.append(el('h2', null,
-    `需人工裁决 <span class="count">未处理 ${state.extract.disputed.length - reviewed} · 已处理 ${reviewed} · 共 ${state.extract.disputed.length} 条</span>`))
+    ui`需人工裁决 <span class="count">未处理 ${state.extract.disputed.length - reviewed} · 已处理 ${reviewed} · 共 ${state.extract.disputed.length} 条</span>`))
   dispute.append(el('div', 'candidate-help pending',
-    '<strong>不处理不会改变当前 Agent。</strong>'
-    + '这些是模型从 Policy 抽出的候选，不是正在执行的规则；运行时继续使用上一次已应用的配置。'
-    + '接受顺序候选会加入流程草稿；guards.thresholds 中已有同名键的阈值会更新草稿；其他候选只记录审核结论。'
-    + '无论选择哪项，都要点“预览并应用”才会写入。'))
-  if (!disputed.length) dispute.append(el('div', 'empty', '没有命中的项。'))
+    ui('<strong>不处理不会改变当前 Agent。</strong>')
+    + ui('这些是模型从 Policy 抽出的候选，不是正在执行的规则；运行时继续使用上一次已应用的配置。')
+    + ui('接受顺序候选会加入流程草稿；guards.thresholds 中已有同名键的阈值会更新草稿；其他候选只记录审核结论。')
+    + ui('无论选择哪项，都要点“预览并应用”才会写入。')))
+  if (!disputed.length) dispute.append(el('div', 'empty', ui('没有命中的项。')))
   for (const item of disputed) dispute.append(itemCard(item, { dispute: true }))
 
   if (state.filter === 'dispute' || state.filter === 'risk') return
 
   const details = el('details')
   details.append(el('summary', null,
-    `${state.extract.runs} 次抽取完全一致，无需人看 · ${stable.length} / ${state.extract.agreed.length} 条`))
+    ui`${state.extract.runs} 次抽取完全一致，无需人看 · ${stable.length} / ${state.extract.agreed.length} 条`))
   for (const item of stable) details.append(itemCard(item))
-  agreed.append(el('h2', null, '已确定'))
+  agreed.append(el('h2', null, ui('已确定')))
   agreed.append(details)
 }
 
 function appendObjectEditor(card, label, value, onSave) {
   const button = document.createElement('button')
-  button.textContent = `编辑${label}`
+  button.textContent = ui`编辑${label}`
   button.onclick = () => {
     if (card.querySelector('.config-editor')) return
     const editor = document.createElement('textarea')
@@ -635,19 +640,19 @@ function appendObjectEditor(card, label, value, onSave) {
     editor.value = JSON.stringify(value, null, 2)
     const actions = el('div', 'actions')
     const save = document.createElement('button')
-    save.textContent = '更新草稿'
+    save.textContent = ui('更新草稿')
     save.className = 'primary'
     save.onclick = () => {
       try {
         onSave(JSON.parse(editor.value))
-        markDirty(`${label}已更新到草稿；尚未应用。`)
+        markDirty(ui`${label}已更新到草稿；尚未应用。`)
         renderTables()
       } catch (error) {
-        $('status').textContent = `${label} JSON 有误：${error.message}`
+        $('status').textContent = ui`${label} JSON 有误：${error.message}`
       }
     }
     const cancel = document.createElement('button')
-    cancel.textContent = '取消'
+    cancel.textContent = ui('取消')
     cancel.onclick = () => { editor.remove(); actions.remove() }
     actions.append(save, cancel)
     card.append(editor, actions)
@@ -673,15 +678,15 @@ function renderTables() {
   })
 
   const title = el('h2', null,
-    `决策表配置 <span class="count">${tables.length} / ${state.guards.tables.length} 张 · 草稿可编辑，应用后下一次工具调用生效</span>`)
+    ui`决策表配置 <span class="count">${tables.length} / ${state.guards.tables.length} 张 · 草稿可编辑，应用后下一次工具调用生效</span>`)
   const add = document.createElement('button')
-  add.textContent = '新增决策表'
+  add.textContent = ui('新增决策表')
   add.style.marginLeft = '8px'
   add.onclick = () => {
-    const name = prompt('新决策表名称（英文标识）')?.trim()
+    const name = prompt(ui('新决策表名称（英文标识）'))?.trim()
     if (!name) return
     if (state.configuration.guards.decisions[name]) {
-      $('status').textContent = `决策表 ${name} 已存在`
+      $('status').textContent = ui`决策表 ${name} 已存在`
       return
     }
     state.configuration.guards.decisions[name] = {
@@ -689,22 +694,21 @@ function renderTables() {
       rules: [{ when: {}, then: 'manual_review', reason: '兜底行' }],
     }
     state.guards = canonicalToDisplay(state.configuration.guards)
-    markDirty(`已新增决策表 ${name}；请编辑后再应用。`)
+    markDirty(ui`已新增决策表 ${name}；请编辑后再应用。`)
     renderTables()
   }
   title.append(add)
   host.append(title)
-  // 【为什么要在这里讲一遍行序】
-  // 「上移／下移」按钮看起来像排版功能，但在 hit: first 的表里它就是优先级 ——
-  // 把兜底行挪到第一行，整张表会被安静地短路成只返回兜底结果，不报任何错。
+  // [왜 여기서 순서를 설명하는가] '위로 이동/아래로 이동' 버튼은 레이아웃 기능처럼 보이지만, hit: first 표에서는 우선순위 역할을 합니다. 기본값을 첫
+  // 번째 행으로 옮기면 전체 테이블이 조용히 단락되어 기본값만 반환되고 오류는 발생하지 않습니다.
   host.append(el('div', 'decision-note',
-    '<strong>行序 = 优先级。</strong>'
-    + 'hit: first 的表自上而下扫，第一条命中即返回，后面的行不再执行；'
-    + '「上移／下移」就是调整这个优先级，条件有重叠时它决定谁生效。'
-    + '带底色的兜底行匹配任意输入，<strong>必须留在最后一行</strong> —— '
-    + '把它上移会让下面的规则永远不被命中。'
-    + 'hit: unique / collect 的表不靠顺序消歧，调序只影响可读性。'
-    + '所有改动都只写草稿，要点“预览并应用”才生效。'))
+    ui('<strong>行序 = 优先级。</strong>')
+    + ui('hit: first 的表自上而下扫，第一条命中即返回，后面的行不再执行；')
+    + ui('「上移／下移」就是调整这个优先级，条件有重叠时它决定谁生效。')
+    + ui('带底色的兜底行匹配任意输入，<strong>必须留在最后一行</strong> —— ')
+    + ui('把它上移会让下面的规则永远不被命中。')
+    + ui('hit: unique / collect 的表不靠顺序消歧，调序只影响可读性。')
+    + ui('所有改动都只写草稿，要点“预览并应用”才生效。')))
 
   for (const table of tables) {
     const card = el('div', 'card')
@@ -713,24 +717,24 @@ function renderTables() {
     head.append(el('span', 'tag', `hit: ${esc(table.hitPolicy)}`))
     if (table.inputs.length) head.append(el('span', 'tag', esc(table.inputs.join(' × '))))
     if (table.policyLine) {
-      const link = el('span', 'tag', `policy 第 ${table.policyLine} 行`)
+      const link = el('span', 'tag', ui`policy 第 ${table.policyLine} 行`)
       link.style.cursor = 'pointer'
       link.onclick = () => highlightPolicy(table.policyLine)
       head.append(link)
     }
     head.append(el('span', 'grow', ''))
-    head.append(appendObjectEditor(card, `决策表 ${table.name}`,
+    head.append(appendObjectEditor(card, ui`决策表 ${table.name}`,
       state.configuration.guards.decisions[table.name], value => {
         state.configuration.guards.decisions[table.name] = value
         state.guards = canonicalToDisplay(state.configuration.guards)
       }))
     const remove = document.createElement('button')
-    remove.textContent = '删除'
+    remove.textContent = ui('删除')
     remove.onclick = () => {
-      if (!confirm(`删除决策表 ${table.name}？缺表时对应工具会转人工，不会默默放行。`)) return
+      if (!confirm(ui`删除决策表 ${table.name}？缺表时对应工具会转人工，不会默默放行。`)) return
       delete state.configuration.guards.decisions[table.name]
       state.guards = canonicalToDisplay(state.configuration.guards)
-      markDirty(`已从草稿删除决策表 ${table.name}。`)
+      markDirty(ui`已从草稿删除决策表 ${table.name}。`)
       renderTables()
     }
     head.append(remove)
@@ -744,9 +748,9 @@ function renderTables() {
     const header = el('tr')
     header.append(el('th', null, '#'))
     for (const column of columns) header.append(el('th', 'mono', esc(column)))
-    header.append(el('th', null, '结果'))
-    header.append(el('th', null, '理由'))
-    header.append(el('th', null, '操作'))
+    header.append(el('th', null, ui('结果')))
+    header.append(el('th', null, ui('理由')))
+    header.append(el('th', null, ui('操作')))
     grid.append(header)
     const typed = text => {
       const trimmed = text.trim()
@@ -762,12 +766,12 @@ function renderTables() {
         const input = document.createElement('input')
         input.className = 'mono'
         input.style.width = '100%'
-        input.placeholder = '–（任意）'
+        input.placeholder = ui('–（任意）')
         input.value = rule.when[column] ?? ''
         input.oninput = () => {
           if (input.value.trim()) canonical.rules[ruleIndex].when[column] = input.value
           else delete canonical.rules[ruleIndex].when[column]
-          markDirty(`决策表 ${table.name} 第 ${ruleIndex + 1} 行已修改。`)
+          markDirty(ui`决策表 ${table.name} 第 ${ruleIndex + 1} 行已修改。`)
         }
         const cell = document.createElement('td')
         cell.append(input)
@@ -778,7 +782,7 @@ function renderTables() {
       outcome.style.width = '100%'
       outcome.oninput = () => {
         canonical.rules[ruleIndex].then = typed(outcome.value)
-        markDirty(`决策表 ${table.name} 第 ${ruleIndex + 1} 行结果已修改。`)
+        markDirty(ui`决策表 ${table.name} 第 ${ruleIndex + 1} 行结果已修改。`)
       }
       const outcomeCell = document.createElement('td')
       outcomeCell.append(outcome)
@@ -790,7 +794,7 @@ function renderTables() {
       reason.oninput = () => {
         if (reason.value) canonical.rules[ruleIndex].reason = reason.value
         else delete canonical.rules[ruleIndex].reason
-        markDirty(`决策表 ${table.name} 第 ${ruleIndex + 1} 行理由已修改。`)
+        markDirty(ui`决策表 ${table.name} 第 ${ruleIndex + 1} 行理由已修改。`)
       }
       const reasonCell = document.createElement('td')
       reasonCell.append(reason)
@@ -806,17 +810,17 @@ function renderTables() {
           ;[canonical.rules[ruleIndex], canonical.rules[other]]
             = [canonical.rules[other], canonical.rules[ruleIndex]]
           state.guards = canonicalToDisplay(state.configuration.guards)
-          markDirty(`决策表 ${table.name} 的规则顺序已修改。`)
+          markDirty(ui`决策表 ${table.name} 的规则顺序已修改。`)
           renderTables()
         }
         operations.append(move)
       }
       const removeRule = document.createElement('button')
-      removeRule.textContent = '删'
+      removeRule.textContent = ui('删')
       removeRule.onclick = () => {
         canonical.rules.splice(ruleIndex, 1)
         state.guards = canonicalToDisplay(state.configuration.guards)
-        markDirty(`已删除决策表 ${table.name} 第 ${ruleIndex + 1} 行。`)
+        markDirty(ui`已删除决策表 ${table.name} 第 ${ruleIndex + 1} 行。`)
         renderTables()
       }
       operations.append(removeRule)
@@ -825,13 +829,13 @@ function renderTables() {
     }
     card.append(grid)
     const addRule = document.createElement('button')
-    addRule.textContent = '新增规则行'
+    addRule.textContent = ui('新增规则行')
     addRule.onclick = () => {
       const catchAll = canonical.rules.findIndex(rule => !Object.keys(rule.when || {}).length)
       const at = catchAll < 0 ? canonical.rules.length : catchAll
       canonical.rules.splice(at, 0, { when: {}, then: 'manual_review', reason: '' })
       state.guards = canonicalToDisplay(state.configuration.guards)
-      markDirty(`已在决策表 ${table.name} 中新增规则行。`)
+      markDirty(ui`已在决策表 ${table.name} 中新增规则行。`)
       renderTables()
     }
     const ruleActions = el('div', 'actions')
@@ -841,9 +845,9 @@ function renderTables() {
   }
 
   const extras = [
-    ['工具前置条件', 'preconditions', '没声明的工具缺省不拦；requires 是会话事实数组。'],
-    ['枚举', 'enums', '限制工具可以接受的业务取值。'],
-    ['单值阈值', 'thresholds', '供工具直接读取，例如每件行李费。'],
+    [ui('工具前置条件'), 'preconditions', ui('没声明的工具缺省不拦；requires 是会话事实数组。')],
+    [ui('枚举'), 'enums', ui('限制工具可以接受的业务取值。')],
+    [ui('单值阈值'), 'thresholds', ui('供工具直接读取，例如每件行李费。')],
   ]
   for (const [label, key, hint] of extras) {
     const card = el('div', 'card')
@@ -874,7 +878,7 @@ function renderSurfaces() {
   if (state.filter === 'dispute') list = list.filter(tool => state.overrides[tool.name])
 
   host.append(el('h2', null,
-    `工具面编排 <span class="count">${list.length} / ${state.surfaces.suggestions.length} 个</span>`))
+    ui`工具面编排 <span class="count">${list.length} / ${state.surfaces.suggestions.length} 个</span>`))
 
   for (const tool of list) {
     const decided = state.overrides[tool.name] || tool.suggested
@@ -892,10 +896,10 @@ function renderSurfaces() {
     for (const surface of ['frontend', 'backend']) {
       const chosen = decided === surface
       const option = el('span', chosen ? (moved ? 'on moved' : 'on') : null,
-        surface === 'frontend' ? '前台直出' : '后台 Agent')
+        surface === 'frontend' ? ui('前台直出') : ui('后台 Agent'))
       option.onclick = () => {
-        // 选回建议值就删掩盖，而不是记一个等于建议的掩盖 ——
-        // 否则无法区分「没动过」和「改过又改回来了」。
+        // 권장값으로 되돌리면 가려진 값을 삭제하고, 권장값과 동일한 값의 가려진 값을 기록하지 않습니다. 그렇지 않으면 '변경하지 않은 경우'와 '수정한 후 다시 원래대로
+        // 되돌린 경우'를 구분할 수 없기 때문입니다.
         if (surface === tool.suggested) delete state.overrides[tool.name]
         else state.overrides[tool.name] = surface
         refreshSurfaces({ dirty: true })
@@ -906,13 +910,12 @@ function renderSurfaces() {
     card.append(row)
     card.append(el('div', 'why', esc(tool.why)))
     if (moved) {
-      // 【警告里的字段叫 detail，不是 message】第一版写错，于是改了开关
-      // 只能看到 undefined。而「改到前台会绕过 auth_required」这句话
-      // 正是管理员拨开关时唯一需要看到的东西。
+      // [경고의 필드명은 detail 이며 message가 아님] 첫 번째 버전에서 실수했기 때문에 스위치만 변경하면 undefined만 보였습니다. 그리고 '프론트엔드로
+      // 수정하면 auth_required를 우회한다'는 문구는 관리자가 스위치를 조작할 때 유일하게 확인해야 할 사항입니다.
       const consequence = warning ? warning.detail : tool.ifOverridden
       card.append(el('div', 'why',
         `<span class="tag ${severe ? 'bad' : 'warn'}">`
-        + `改到${decided === 'frontend' ? '前台' : '后台'}的后果</span> `
+        + ui`改到${decided === 'frontend' ? ui('前台') : ui('后台')}的后果</span> `
         + esc(consequence)))
     }
     host.append(card)
@@ -925,28 +928,28 @@ function renderFlows() {
   if (!state.configuration || state.filter === 'risk') return
   const flows = state.configuration.flows.rules
   const title = el('h2', null,
-    `后台 Agent 流程 <span class="count">${flows.filter(rule => rule.enabled !== false).length} 条启用 · 修改后下一个后台任务生效</span>`)
+    ui`后台 Agent 流程 <span class="count">${flows.filter(rule => rule.enabled !== false).length} 条启用 · 修改后下一个后台任务生效</span>`)
   const add = document.createElement('button')
-  add.textContent = '新增流程规则'
+  add.textContent = ui('新增流程规则')
   add.style.marginLeft = '8px'
   add.onclick = () => {
     flows.push({
       id: `manual-${Date.now().toString(36)}`,
       enabled: true,
-      before: '前置步骤',
-      after: '后续步骤',
+      before: ui('前置步骤'),
+      after: ui('后续步骤'),
       instruction: '',
     })
-    markDirty('已新增流程规则草稿。')
+    markDirty(ui('已新增流程规则草稿。'))
     renderFlows()
   }
   title.append(add)
   host.append(title)
   host.append(el('div', 'decision-note',
-    '这些规则会注入后台 Agent 的 system prompt，只约束步骤先后；资格、金额和最终结果仍由工具与决策表硬判。'
-    + '<strong>「上移／下移」调整的是它们写进 prompt 的先后顺序</strong>，'
-    + '也就是希望 Agent 优先遵循哪一条 —— 但这是 prompt 层的软约束，'
-    + '不像决策表那样是硬判定；停用（取消勾选）的规则不会进 prompt。'))
+    ui('这些规则会注入后台 Agent 的 system prompt，只约束步骤先后；资格、金额和最终结果仍由工具与决策表硬判。')
+    + ui('<strong>「上移／下移」调整的是它们写进 prompt 的先后顺序</strong>，')
+    + ui('也就是希望 Agent 优先遵循哪一条 —— 但这是 prompt 层的软约束，')
+    + ui('不像决策表那样是硬判定；停用（取消勾选）的规则不会进 prompt。')))
 
   flows.forEach((rule, index) => {
     const card = el('div', `card ${rule.enabled === false ? '' : 'ok'}`)
@@ -956,26 +959,26 @@ function renderFlows() {
     enabled.checked = rule.enabled !== false
     enabled.onchange = () => {
       rule.enabled = enabled.checked
-      markDirty(`流程规则 ${rule.id} 已${enabled.checked ? '启用' : '停用'}。`)
+      markDirty(ui`流程规则 ${rule.id} 已${enabled.checked ? ui('启用') : ui('停用')}。`)
     }
     row.append(enabled, el('span', 'label', esc(rule.id)), el('span', 'grow', ''))
-    for (const [text, delta] of [['上移', -1], ['下移', 1]]) {
+    for (const [text, delta] of [[ui('上移'), -1], [ui('下移'), 1]]) {
       const move = document.createElement('button')
       move.textContent = text
       move.disabled = index + delta < 0 || index + delta >= flows.length
       move.onclick = () => {
         const other = index + delta
         ;[flows[index], flows[other]] = [flows[other], flows[index]]
-        markDirty(`已调整流程规则 ${rule.id} 的顺序。`)
+        markDirty(ui`已调整流程规则 ${rule.id} 的顺序。`)
         renderFlows()
       }
       row.append(move)
     }
     const remove = document.createElement('button')
-    remove.textContent = '删除'
+    remove.textContent = ui('删除')
     remove.onclick = () => {
       flows.splice(index, 1)
-      markDirty(`已删除流程规则 ${rule.id}。`)
+      markDirty(ui`已删除流程规则 ${rule.id}。`)
       renderFlows()
     }
     row.append(remove)
@@ -991,15 +994,15 @@ function renderFlows() {
         rule[key] = key === 'policyLine'
           ? (control.value ? Number(control.value) : undefined)
           : control.value
-        markDirty(`流程规则 ${rule.id} 已修改。`)
+        markDirty(ui`流程规则 ${rule.id} 已修改。`)
       }
       wrapper.append(control)
       fields.append(wrapper)
     }
-    addField('先做什么', 'before')
-    addField('再做什么', 'after')
-    addField('补充说明', 'instruction', true)
-    addField('Policy 行号', 'policyLine')
+    addField(ui('先做什么'), 'before')
+    addField(ui('再做什么'), 'after')
+    addField(ui('补充说明'), 'instruction', true)
+    addField(ui('Policy 行号'), 'policyLine')
     card.append(fields)
     host.append(card)
   })
@@ -1024,27 +1027,27 @@ function renderPublish() {
   if (!state.preview) {
     if (state.dirty) {
       host.append(el('div', 'card publish',
-        '<b>草稿尚未应用</b><div class="decision-note">点击右上角“预览并应用”，先看逐项差异与校验结果；通过后才能真正写入。</div>'))
+        ui('<b>草稿尚未应用</b><div class="decision-note">点击右上角“预览并应用”，先看逐项差异与校验结果；通过后才能真正写入。</div>')))
     }
     return
   }
 
   const result = state.preview
   const card = el('div', `card ${result.ok ? 'publish' : 'risk'}`)
-  card.append(el('div', 'row', `<span class="label">${result.ok ? '配置预览通过' : '配置不能应用'}</span>`
-    + `<span class="tag">${result.changeCount || 0} 项变化</span>`))
+  card.append(el('div', 'row', `<span class="label">${result.ok ? ui('配置预览通过') : ui('配置不能应用')}</span>`
+    + ui`<span class="tag">${result.changeCount || 0} 项变化</span>`))
   for (const error of result.errors || []) {
     card.append(el('div', 'why', `<span class="diff-path">${esc(error.path)}</span> — ${esc(error.message)}`))
   }
   for (const group of result.changed || []) {
     const details = document.createElement('details')
     details.open = true
-    details.append(el('summary', null, `${esc(group.name)} · ${group.changes.length} 项`))
+    details.append(el('summary', null, ui`${esc(group.name)} · ${group.changes.length} 项`))
     for (const change of group.changes.slice(0, 30)) {
       details.append(el('div', 'why', `<span class="diff-path">${esc(change.path)}</span>`
         + `：${esc(change.before)} → ${esc(change.after)}`))
     }
-    if (group.changes.length > 30) details.append(el('div', 'muted', `另有 ${group.changes.length - 30} 项`))
+    if (group.changes.length > 30) details.append(el('div', 'muted', ui`另有 ${group.changes.length - 30} 项`))
     card.append(details)
   }
   for (const warning of result.warnings || []) {
@@ -1052,20 +1055,20 @@ function renderPublish() {
   }
   if (result.coverage) {
     card.append(el('div', 'decision-note', result.coverage.ok
-      ? '新决策表的数据覆盖度：全部覆盖。'
-      : `新决策表的数据覆盖度：${result.coverage.gaps.length} 处缺口；可以应用，但这些分支暂时演示不到。`))
+      ? ui('新决策表的数据覆盖度：全部覆盖。')
+      : ui`新决策表的数据覆盖度：${result.coverage.gaps.length} 处缺口；可以应用，但这些分支暂时演示不到。`))
   }
   if (result.effect) {
     card.append(el('div', 'decision-note',
-      `生效方式：规则 ${esc(result.effect.guards)}；流程 ${esc(result.effect.flows)}；工具面 ${esc(result.effect.frontendMcp)}。`))
+      ui`生效方式：规则 ${esc(result.effect.guards)}；流程 ${esc(result.effect.flows)}；工具面 ${esc(result.effect.frontendMcp)}。`))
   }
   if (result.ok && result.changeCount) {
     const apply = document.createElement('button')
     apply.className = 'primary'
-    apply.textContent = '确认应用这些变化'
+    apply.textContent = ui('确认应用这些变化')
     apply.onclick = async () => {
       const hasRisk = (result.warnings || []).some(item => item.severity === 'risk')
-      if (hasRisk && !confirm('这次修改会把受保护工具移到前台，可能绕过 auth_required。仍然应用？')) return
+      if (hasRisk && !confirm(ui('这次修改会把受保护工具移到前台，可能绕过 auth_required。仍然应用？'))) return
       const outcome = await postJson('/api/configuration/apply', {
         ...configurationPayload(), acknowledgeRisks: hasRisk,
       })
@@ -1076,7 +1079,7 @@ function renderPublish() {
       }
       state.dirty = false
       state.preview = null
-      const note = `${outcome.note} 已备份到 ${outcome.backup || '—'}`
+      const note = ui`${outcome.note} 已备份到 ${outcome.backup || '—'}`
       await loadDomain(state.domain, { keepStatus: true })
       $('status').textContent = note
     }
@@ -1099,7 +1102,7 @@ function jumpToSection(id) {
   const target = $(id)
   const workspace = $('workspace')
   if (!target || !workspace) return
-  // 桌面端只滚左栏；窄屏恢复普通页面布局时，才滚浏览器页面。
+  // 데스크톱에서는 왼쪽 컬럼만 스크롤하고, 좁은 화면에서 일반 페이지 레이아웃으로 복귀할 때만 브라우저 페이지를 스크롤합니다.
   if (getComputedStyle(workspace).overflowY === 'auto') scrollPanelTo(workspace, target)
   else target.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
@@ -1109,16 +1112,16 @@ function highlightPolicy(line) {
   for (const node of document.querySelectorAll('.policy div.hit')) node.classList.remove('hit')
   let target = document.querySelector(`.policy div[data-line="${line}"]`)
   if (!target && state.query) {
-    // 搜机器键（如 change_fee_economy）时，右侧原文没有这个词，目标行会被过滤掉。
-    // 点击来源时临时展开完整原文；不清空左侧搜索，避免候选卡片也突然跳走。
+    // change_fee_economy 같은 내부 키로 검색하면 오른쪽 원문에는 해당 키가 없어 대상 행이 숨겨진다. 출처를 클릭하면 원문 전체를 임시로 펼치고, 왼쪽
+    // 검색은 유지해 후보 카드의 위치가 바뀌지 않게 한다.
     renderPolicy(policyLines, { ignoreQuery: true })
     target = document.querySelector(`.policy div[data-line="${line}"]`)
-    $('policy-count').textContent += ' · 为显示引用行已临时展开全部'
+    $('policy-count').textContent += ui(' · 为显示引用行已临时展开全部')
   }
   if (!target) return
   target.classList.add('hit')
-  // 不用 scrollIntoView：它会把所有可滚动祖先一起滚，左边正在看的卡片也会跳走。
-  // 右栏本来就是独立滚动容器，只改它自己的 scrollTop。
+  // scrollIntoView를 사용하지 않음 — 모든 스크롤 가능한 조상 요소가 함께 이동하여 왼쪽에 보고 있던 카드가 사라질 수 있기 때문이다. 오른쪽 패널은 이미
+  // 독립적인 스크롤 컨테이너이므로 scrollTop을 직접만들면 된다.
   scrollPanelTo($('policy'), target, { center: true })
 }
 
@@ -1127,7 +1130,7 @@ function renderPolicy(lines, { ignoreQuery = false } = {}) {
   host.innerHTML = ''
   let shown = 0
   for (const { line, content } of lines) {
-    // 搜索时原文也跟着筛；点击某条来源时可临时展开完整原文。
+    // 검색 시 원본 텍스트도 함께 필터링되며, 특정 출처를 클릭하면 해당 원본 텍스트가 일시적으로 확장된다.
     if (!ignoreQuery && state.query && !content.toLowerCase().includes(state.query.toLowerCase())) continue
     shown += 1
     const row = el('div')
@@ -1137,12 +1140,12 @@ function renderPolicy(lines, { ignoreQuery = false } = {}) {
     host.append(row)
   }
   $('policy-count').textContent = state.query && !ignoreQuery
-    ? `${shown} / ${lines.length} 行命中`
-    : `${lines.length} 行`
-  if (!shown) host.append(el('div', 'empty', '原文里没有命中的行。'))
+    ? ui`${shown} / ${lines.length} 行命中`
+    : ui`${lines.length} 行`
+  if (!shown) host.append(el('div', 'empty', ui('原文里没有命中的行。')))
 }
 
-// —— 数据装载 ——
+// —— 데이터 로드 ——
 
 async function api(path) {
   const response = await fetch(path)
@@ -1150,8 +1153,8 @@ async function api(path) {
   return response.json()
 }
 
-// 【422 不能当成错误抛】它带着校验结果，正是界面要展示的东西。
-// 用 api() 那个写法会把它变成 throw，于是管理员只看到一个空白区域。
+// [422를 에러로 던지지 않음] 422는 검증 결과를 포함하고 있으며, 이것이 인터페이스에서 보여줄 핵심 정보다. api() 방식으로 처리하면 throw가 발생하여
+// 관리자가 빈 영역만 보게 된다.
 async function postJson(path, body) {
   const response = await fetch(path, {
     method: 'POST',
@@ -1169,7 +1172,7 @@ async function refreshSurfaces({ fromDisk = false, dirty = false } = {}) {
   state.overrides = state.surfaces.overrides || state.overrides
   if (state.configuration) state.configuration.frontendMcp = clone(state.surfaces.frontendMcp)
   renderSurfaces()
-  if (dirty) markDirty('工具面草稿已修改；尚未应用。')
+  if (dirty) markDirty(ui('工具面草稿已修改；尚未应用。'))
 }
 
 let policyLines = []
@@ -1181,7 +1184,7 @@ async function loadDomain(domain, { keepStatus = false } = {}) {
   state.preview = null
   state.overrides = {}
   $('domain').value = domain
-  if (!keepStatus) $('status').textContent = '装载中…'
+  if (!keepStatus) $('status').textContent = ui('装载中…')
   const [policy, loaded] = await Promise.all([
     api(`/api/policy?domain=${domain}`),
     api(`/api/configuration?domain=${domain}`),
@@ -1195,39 +1198,39 @@ async function loadDomain(domain, { keepStatus = false } = {}) {
   renderPublish()
   await refreshSurfaces({ fromDisk: true })
   $('export').disabled = true
-  // 这两区不依赖抽取结果，可以先画出来。
+  // 이 두 영역은 추출 결과에 의존하지 않으므로 먼저 미리 그릴 수 있다.
   await refreshCoverage()
   await loadDatabase()
 
-  // 有缓存就直接显示，不用等一分钟。
+  // 캐시가 있으면 즉시 표시하므로 1분 정도 기다릴 필요가 없다.
   const cached = await api(`/api/extract?domain=${domain}`)
   if (cached.cached) {
     state.extract = cached
-    $('status').textContent = `抽取结果来自缓存 · ${new Date(cached.extractedAt).toLocaleString('zh-CN')}`
+    $('status').textContent = ui`抽取结果来自缓存 · ${new Date(cached.extractedAt).toLocaleString(document.documentElement.lang)}`
   } else {
     $('status').textContent = ''
   }
   renderExtract()
 }
 
-// ── 覆盖度：这份数据能不能把规则演出来 ──
+// 커버리지 검사. 이 데이터로 규칙의 동작을 시연할 수 있는지 확인한다.
 
 async function refreshCoverage() {
   const host = $('sec-coverage')
   host.innerHTML = ''
   const result = await api(`/api/coverage?domain=${state.domain}`)
   const head = el('h2', null,
-    `数据覆盖度 <span class="count">${result.ok ? '全部覆盖' : result.gaps.length + ' 处缺口'}</span>`)
+    ui`数据覆盖度 <span class="count">${result.ok ? ui('全部覆盖') : result.gaps.length + ui(' 处缺口')}</span>`)
   host.append(head)
 
   const card = el('div', result.ok ? 'card' : 'card warn')
   card.append(el('div', 'muted', esc(result.summary)))
   if (result.ok) {
-    // 全覆盖时也要说清这一区在查什么 ——
-    // 否则看到一句「没问题」不知道它到底检了啥。
+    // 전체 범위를 커버하더라도 이 구간이 무엇을 검사하는지 명시해야 한다 — 그렇지 않으면 '문제가 없다'는 메시지만 보고 실제로 어떤 항목을 확인했는지 알 수 없기
+    // 때문이다.
     card.append(el('div', 'muted',
-      '检的是三件事：决策表里的每个取值库里有没有对应数据、'
-      + '枚举的每个值用到没、时限类规则的边界两侧有没有样本。'))
+      ui('检的是三件事：决策表里的每个取值库里有没有对应数据、')
+      + ui('枚举的每个值用到没、时限类规则的边界两侧有没有样本。')))
   }
   host.append(card)
 
@@ -1235,31 +1238,30 @@ async function refreshCoverage() {
     const item = el('div', 'card warn')
     item.append(el('div', 'row', `<span class="tag warn">${esc(gap.kind)}</span>`))
     item.append(el('div', null, esc(gap.detail)))
-    if (gap.fix) item.append(el('div', 'muted', `建议：${esc(gap.fix)}`))
+    if (gap.fix) item.append(el('div', 'muted', ui`建议：${esc(gap.fix)}`))
     if (gap.sources?.length) {
-      item.append(el('div', 'muted', `涉及：${esc(gap.sources.join('、'))}`))
+      item.append(el('div', 'muted', ui`涉及：${esc(gap.sources.join('、'))}`))
     }
     host.append(item)
   }
 }
 
-// ── 数据库编辑：整份提交 + 强制校验 ──
+// —— 데이터베이스 편집: 전체 제출 + 강제 검증 ——
 //
-// 【为何不做逐字段 CRUD】库里的引用是自洽的（订单行指向商品、
-// 航段指向航班、支付方式指向本人名下的卡）。逐字段编辑要把路径
-// 暴露给管理员，点错一格就写坏；而写坏之后的表现不是报错，
-// 是工具静默返回空值，很难归因。整份 JSON 提交要么全过要么全退。
+// [각 필드별 CRUD를 구현하지 않는 이유] 데이터베이스 내 참조 관계는 일관성이 유지된다(주문 행 → 상품, 운항 구간 → 항공편, 결제 수단 → 본인 명의
+// 카드). 각 필드를 개별적으로 편집하려면 관리자에게 경로를 노출해야 하는데, 한 칸만 잘못 입력해도 오류가 발생하지 않고 도구가 조용히 빈 값을 반환하므로 원인을
+// 파악하기 어렵다. 따라서 전체 JSON을 한 번에 제출하여 모두 통과하거나 모두 거절되도록 한다.
 
 async function loadDatabase() {
   const host = $('sec-database')
   host.innerHTML = ''
   const result = await api(`/api/database?domain=${state.domain}`)
 
-  host.append(el('h2', null, '数据库 <span class="count">整份提交</span>'))
+  host.append(el('h2', null, ui('数据库 <span class="count">整份提交</span>')))
   const card = el('div', 'card')
   card.append(el('div', 'muted',
-    '改完先点【校验】。校不过的写不进去 —— 引用断了之后工具不报错，'
-    + '只会静默返回空值，演示当场废掉而且很难查。'))
+    ui('改完先点【校验】。校不过的写不进去 —— 引用断了之后工具不报错，')
+    + ui('只会静默返回空值，演示当场废掉而且很难查。')))
 
   const editor = document.createElement('textarea')
   editor.id = 'db-editor'
@@ -1273,9 +1275,9 @@ async function loadDatabase() {
   const bar = el('div', 'row')
   bar.style.marginTop = '10px'
   const validateButton = document.createElement('button')
-  validateButton.textContent = '校验'
+  validateButton.textContent = ui('校验')
   const applyButton = document.createElement('button')
-  applyButton.textContent = '写入'
+  applyButton.textContent = ui('写入')
   applyButton.className = 'primary'
   applyButton.disabled = true
   const verdict = el('span', 'muted')
@@ -1291,16 +1293,15 @@ async function loadDatabase() {
     const outcome = await postJson('/api/database/validate', {
       domain: state.domain, text: editor.value,
     })
-    verdict.textContent = outcome.summary || (outcome.ok ? '通过' : '有问题')
+    verdict.textContent = outcome.summary || (outcome.ok ? ui('通过') : ui('有问题'))
     verdict.style.color = outcome.ok ? 'var(--ok)' : 'var(--danger)'
-    // 只有校过了才能写 —— 这是界面上的第一道，
-    // 服务端那道（422）是真正拦住它的。
+    // 검증을 통과한 뒤에만 저장하도록 화면에서 먼저 확인한다. 최종적으로는 서버가 잘못된 요청을 422로 거부한다.
     applyButton.disabled = !outcome.ok
     for (const error of outcome.errors || []) {
       const line = el('div', 'card warn')
       line.append(el('div', null,
-        `<span class="mono">${esc(error.path || '整份')}</span> — ${esc(error.message)}`))
-      if (error.hint) line.append(el('div', 'muted', `后果：${esc(error.hint)}`))
+        `<span class="mono">${esc(error.path || ui('整份'))}</span> — ${esc(error.message)}`))
+      if (error.hint) line.append(el('div', 'muted', ui`后果：${esc(error.hint)}`))
       problems.append(line)
     }
     return outcome.ok
@@ -1308,7 +1309,7 @@ async function loadDatabase() {
 
   validateButton.onclick = runValidate
   editor.oninput = () => {
-    // 改了就要重新校 —— 否则校过一次之后随便改都能写。
+    // 수정이 완료되면 다시 검증해야 한다 — 그렇지 않으면 한 번 검증한 뒤에는 임의로 수정해도 통과될 수 있기 때문이다.
     applyButton.disabled = true
     verdict.textContent = ''
   }
@@ -1317,7 +1318,7 @@ async function loadDatabase() {
     const outcome = await postJson('/api/database', {
       domain: state.domain, text: editor.value,
     })
-    verdict.textContent = outcome.note || '已写入'
+    verdict.textContent = outcome.note || ui('已写入')
     verdict.style.color = 'var(--ok)'
     applyButton.disabled = true
     await refreshCoverage()
@@ -1331,29 +1332,29 @@ function startExtract(force) {
   $('sec-dispute').prepend(bar)
   const fill = bar.querySelector('i')
   $('extract').disabled = true
-  $('status').textContent = '抽取中…'
+  $('status').textContent = ui('抽取中…')
 
   const source = new EventSource(
     `/api/extract/stream?domain=${state.domain}&runs=3${force ? '&force=1' : ''}`)
   source.addEventListener('progress', event => {
     const { done, total } = JSON.parse(event.data)
     fill.style.width = `${(done / total) * 100}%`
-    $('status').textContent = `抽取中… 第 ${done + 1} / ${total} 次`
+    $('status').textContent = ui`抽取中… 第 ${done + 1} / ${total} 次`
   })
   source.addEventListener('done', event => {
     state.extract = JSON.parse(event.data)
     $('status').textContent = state.extract.cached
-      ? '来自缓存'
-      : `${state.extract.runs} 次抽取完成`
+      ? ui('来自缓存')
+      : ui`${state.extract.runs} 次抽取完成`
     $('extract').disabled = false
     source.close()
     renderExtract()
   })
   source.addEventListener('failed', event => {
     const { message } = JSON.parse(event.data)
-    // 最常见的原因是没配 API key。把原始消息显示出来，
-    // 只说「失败」用户无从下手。
-    $('status').textContent = `抽取失败：${message}`
+    // 가장 흔한 원인은 API 키를 설정하지 못했을 때다. 단순히 '실패'라고만 표시하면 사용자가 해결 방법을 알기 어렵다. 따라서 원본 메시지를 보여주고 구체적인 실패
+    // 사유를 명시한다.
+    $('status').textContent = ui`抽取失败：${message}`
     $('extract').disabled = false
     source.close()
     bar.remove()
@@ -1364,7 +1365,7 @@ function startExtract(force) {
   }
 }
 
-// —— 事件 ——
+// —— 이벤트 ——
 
 $('search').oninput = event => {
   state.query = event.target.value.trim()
@@ -1392,7 +1393,7 @@ for (const jump of document.querySelectorAll('[data-jump]')) {
 $('extract').onclick = () => startExtract(Boolean(state.extract))
 $('domain').onchange = async event => {
   const next = event.target.value
-  if (state.dirty && !confirm('当前域有尚未应用的草稿。切换系统会丢掉这些修改，继续吗？')) {
+  if (state.dirty && !confirm(ui('当前域有尚未应用的草稿。切换系统会丢掉这些修改，继续吗？'))) {
     event.target.value = state.domain
     return
   }
@@ -1405,43 +1406,42 @@ window.addEventListener('beforeunload', event => {
 })
 
 $('export').onclick = async () => {
-  $('status').textContent = '正在校验并生成差异…'
+  $('status').textContent = ui('正在校验并生成差异…')
   const result = await runConfigurationPreview()
   $('status').textContent = result.ok
-    ? `预览完成：${result.changeCount} 项变化，请在页面顶部确认`
-    : `校验失败：${(result.errors || []).length} 处问题`
+    ? ui`预览完成：${result.changeCount} 项变化，请在页面顶部确认`
+    : ui`校验失败：${(result.errors || []).length} 处问题`
   jumpToSection('sec-publish')
 }
 
 const DOMAIN_BLURB = {
-  retail: '明远优选 —— 退货、换货、取消订单、改地址。退货时限按商品类别分档。',
-  airline: '云途航空 —— 退票、改签、升降舱、加行李、延误补偿。'
-    + '免费行李额是会员等级×舱位的三乘三交叉表，退票资格看五个条件。',
+  retail: ui('明远优选 —— 退货、换货、取消订单、改地址。退货时限按商品类别分档。'),
+  airline: ui('云途航空 —— 退票、改签、升降舱、加行李、延误补偿。')
+    + ui('免费行李额是会员等级×舱位的三乘三交叉表，退票资格看五个条件。'),
 }
 
 const domains = await api('/api/domains')
 for (const { id, label } of domains.domains) {
   const option = document.createElement('option')
   option.value = id
-  option.textContent = label
+  option.textContent = ui(label)
   $('domain').append(option)
 
   const choice = document.createElement('button')
   choice.className = 'gate-option'
-  choice.innerHTML = `<b>${esc(label)}</b><span>${esc(DOMAIN_BLURB[id] || '')}</span>`
+  choice.innerHTML = `<b>${esc(ui(label))}</b><span>${esc(DOMAIN_BLURB[id] || '')}</span>`
   choice.onclick = async () => {
-    // 先收遮罩再装载 —— 装载要几百毫秒，护着遮罩的话看着像点不动。
+    // 선택 화면의 오버레이를 먼저 닫은 뒤 데이터를 불러온다. 로딩에 수백 밀리초가 걸리므로 오버레이가 남아 있으면 클릭이 무시된 것처럼 보인다.
     $('gate').classList.add('done')
     await loadDomain(id)
   }
   $('gate-options').append(choice)
 }
 
-// 【不在首屏阶段预装载任何一个域】
-// 预装载会把两个域的抽取缓存都碰一遍，而管理员可能只要其中一个。
-// 选完之后再装。
+// [첫 화면 단계에서 어떤 도메인도 미리 로드하지 않음] 미리 로딩하면 두 도메인의 추출 캐시를 모두 조회하게 되는데, 관리자는 그중 하나만 필요할 수도 있다.
+// 선택한 뒤에만 로드한다.
 if (new URLSearchParams(location.search).get('domain')) {
-  // 带了 ?domain= 就跳过首屏 —— 方便从客服工作台直链过来。
+  // ?domain= 파라미터를 포함하면 첫 화면에서 해당 도메인을 건너뛰게 한다. 고객 서비스 워크스페이스에서 직접 링크로 들어올 때 유용하다.
   const wanted = new URLSearchParams(location.search).get('domain')
   if (domains.domains.some(item => item.id === wanted)) {
     $('gate').classList.add('done')

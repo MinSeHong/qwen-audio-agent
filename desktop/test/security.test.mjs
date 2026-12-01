@@ -54,7 +54,7 @@ test('builds a dedicated desktop orb URL without losing existing parameters', ()
 })
 
 test('passes sprite skins through and drops invalid skin ids', () => {
-  // 导入皮肤只写 orbSkin，不带内置兼容参数 orbStyle。
+  // 가져온 스킨은 orbSkin만 쓰며 기본 제공 스킨의 호환 매개변수인 orbStyle은 생략한다.
   assert.equal(
     desktopOrbUrl('http://127.0.0.1:3101/', {
       orbSkin: 'firefly--lingxiaotian',

@@ -13,17 +13,15 @@ function backend(service, sessionId) {
   return (name, args) => service.execute(name, args, { sessionId, surface: 'backend' })
 }
 
-// 令牌只在内部结构化数据里，客户预览不能包含它。
+// 토큰은 내부 구조화된 데이터에만 포함되며, 고객 미리보기에는 포함되지 않습니다.
 function tokenFrom(result) {
   return result.data.approval?.token || null
 }
 
 test('写库工具只在后台面，不在前台面', () => {
   const frontend = toolDefinitions('frontend').map(tool => tool.name)
-  // 【transfer_to_human 后来挪到前台了，所以不在这个清单里】
-  // 它曾在这里，理由是「不可逆」。但要走后台的真正判据是
-  // 「需要客户批准」—— 而转人工没有可批准的内容：客户说「我要人工」
-  // 本身就是授权。放后台只让他多等一个 A2A 往返。
+  // transfer_to_human은 프런트엔드로 옮겨 이 목록에 없다. 백엔드로 보내는 기준은 고객 승인 필요 여부다. 고객이 상담원 연결을 요청하면 그것으로 승인한
+  // 것이므로 백엔드를 거치면 A2A 왕복 한 번만 추가된다.
   for (const name of ['cancel_order', 'return_items', 'modify_address']) {
     assert.ok(!frontend.includes(name), `${name} 不该出现在前台面`)
   }
@@ -31,16 +29,14 @@ test('写库工具只在后台面，不在前台面', () => {
   for (const name of ['cancel_order', 'return_items', 'modify_address', 'transfer_to_human']) {
     assert.ok(all.includes(name), `${name} 应该在后台面`)
   }
-  // 转人工在【两个面】都有：前台让客户不用等，后台留着给
-  // Agent 在多步任务里兜底（金额超限时它要能自己转）。
+  // 인공 지능은 [두 가지 면] 모두에 적용됩니다: 프론트엔드는 고객이 기다리지 않도록 하고, 백엔드는 에이전트가 다단계 작업에서 최종 처리를 담당하도록 합니다(금액이
+  // 초과될 경우 스스로 전환할 수 있어야 함).
   assert.ok(frontend.includes('transfer_to_human'), '转人工该在前台面')
 })
 
 test('transfer_to_human 既不算不可逆也不涉款', () => {
-  // 【这条改判了】原本 destructiveHint 是 true，理由「会话交出去了」。
-  // 但 destructiveHint 在这套里的作用是「要不要走 auth_required 等批准」，
-  // 而转人工没有可批准的内容 —— 所以标 true 是把语义用错了地方，
-  // 代价是客户在最不耐烦的时候多等一个往返。
+  // 이전에는 상담 이관을 되돌릴 수 없어서 destructiveHint를 true로 설정했다. 여기서는 이 값으로 auth_required 승인을 기다릴지 결정한다.
+  // 이관에는 승인할 내용이 없으므로 true로 두면 고객이 불필요하게 한 번 더 기다린다.
   const tool = toolDefinitions('backend').find(entry => entry.name === 'transfer_to_human')
   assert.equal(tool.annotations.destructiveHint, false)
   assert.equal(tool.annotations.monetaryHint, false)
@@ -91,7 +87,7 @@ test('同一订单取消后无法再改地址：多操作必须在首次批准�
 test('没有令牌就执行不了 —— 这是数据依赖，不是 prompt 请求', async () => {
   const service = await verified('c3')
   const call = backend(service, 'c3')
-  // 模型编一个令牌，或者干脆不问就填一个
+  // 모델이 토큰을 하나 생성하거나, 아예 질문하지 않고 임의 값을 채워 넣습니다.
   const forged = await call('cancel_order', {
     orderId: '#W1082334', reason: '不需要了', approval_token: 'i-am-sure-the-user-agreed',
   })
@@ -99,10 +95,10 @@ test('没有令牌就执行不了 —— 这是数据依赖，不是 prompt 请�
   assert.equal(service.snapshot('c3').db.orders.find(o => o.orderId === '#W1082334').status, 'pending')
 })
 
-// 【这条测试要精确定位「令牌一次性」，不能借别的检查过关】
-// 最初用 cancel_order 写这条：取消后订单变成 cancelled，重放会被 not_pending 拦住，
-// 于是把令牌一次性去掉测试照样绿 —— 反证时才发现它什么都没测。
-// 改用 modify_address：它不改变 status，重放唯一能被拦住的理由就是令牌已消耗。
+// 이 테스트는 '토큰 일회성'을 정밀하게 포착해야 하며, 다른 검증으로 우연히 통과해서는 안 됩니다. 처음에는 cancel_order로 작성했는데, 취소 후 주문
+// 상태가 cancelled가 되어 재실행 시 not_pending으로 차단되므로 토큰 일회성 검증이 생략된 채 테스트가 여전히 통과했습니다. 반증 과정에서 이 검사가
+// 아무것도 측정하지 않는다는 것을 발견하고 modify_address로 변경했습니다. status를 변경하지 않으므로, 재실행을 막는 유일한 이유는 토큰이 소모되었기
+// 때문입니다.
 test('令牌一次性 —— 同一枚不能用第二次', async () => {
   const service = await verified('c4', 'wangfang2277@example.com')
   const call = backend(service, 'c4')
@@ -116,7 +112,7 @@ test('令牌一次性 —— 同一枚不能用第二次', async () => {
   })
   assert.equal(first.data.updated, true)
 
-  // 同一枚令牌再用一次，换个地址 —— 客户从没同意过这个新地址
+  // 동일한 토큰을 다시 사용하면서 새로운 주소로 변경 — 고객은 이 새 주소를 승인한 적이 없습니다.
   const replay = await call('modify_address', {
     orderId: '#W6613075', address: '客户没同意过的地址 999 号', approval_token: token,
   })
@@ -149,7 +145,7 @@ test('令牌绑定具体订单，不能挪用到另一笔', async () => {
   const call = backend(service, 'c5')
   const preview = await call('cancel_order', { orderId: '#W1082334', reason: '不需要了' })
   const token = tokenFrom(preview)
-  // 李明还有另一笔 pending 单 #W1155602 属于刘洋，换成他自己的 shipped 单来试
+  // 리밍은 다른 pending 주문도 있지만 #W1155602는 류양의 주문이다. 대신 리밍 본인의 shipped 주문으로 시험한다.
   const misuse = await call('modify_address', {
     orderId: '#W6613075', address: '换个地址试试', approval_token: token,
   })
@@ -159,7 +155,7 @@ test('令牌绑定具体订单，不能挪用到另一笔', async () => {
 test('超过退款上限的不发令牌，直接要求转人工', async () => {
   const service = await verified('c6', 'zhangwei@example.com')
   const call = backend(service, 'c6')
-  // #W3301887 是 2899 元的 pending 单
+  // #W3301887은 2899 원의 대기 주문입니다.
   const result = await call('cancel_order', { orderId: '#W3301887', reason: '不需要了' })
   assert.equal(result.data.blocked, 'over_ceiling')
   assert.equal(result.data.needsApproval, undefined, '超上限时不该发令牌')
@@ -183,12 +179,12 @@ test('取消原因只接受两种', async () => {
   assert.equal(result.data.needsApproval, undefined)
 })
 
-// —— 资格判定：这一组是本示例最想验证的东西 ——
+// 자격 판정: 이 세트를 통해 본 예제에서 가장 중요하게 검증하고자 하는 내용입니다.
 
 test('时限内的退货给出预览', async () => {
   const service = await verified('r1')
   const call = backend(service, 'r1')
-  // #W5540912 是服饰（30 天窗口），4 天前签收
+  // #W5540912은 의류 (30일 윈도우)로, 4일 전 배송 완료됨.
   const result = await call('return_items', { orderId: '#W5540912' })
   assert.equal(result.data.needsApproval, true)
   assert.match(result.content, /在时限内/)
@@ -197,10 +193,10 @@ test('时限内的退货给出预览', async () => {
 test('超出时限的退货被拒，并说明天数与类别时限', async () => {
   const service = await verified('r2', 'zhangwei@example.com')
   const call = backend(service, 'r2')
-  // #W7719204 是电热水壶（家电 15 天），6 月中签收，早就超了
+  // #W7719204는 전기 주전자 (가전제품 15일)로, 6월 중순에 수령하여 이미 기한을 초과했습니다.
   const result = await call('return_items', { orderId: '#W7719204' })
   assert.equal(result.data.blocked, 'window_expired')
-  // 理由文案现在来自 guards.json 的 reason 字段
+  // 이유 문구는 이제 `guards.json` 파일의 `reason` 필드에서 가져옵니다.
   assert.match(result.content, /家用电器类退货窗口 15 天/)
   assert.ok(result.data.elapsed > 15)
 })
@@ -208,20 +204,20 @@ test('超出时限的退货被拒，并说明天数与类别时限', async () =>
 test('细则没覆盖的类别不编造时限，要求转人工', async () => {
   const service = await verified('r3', 'liuyang@example.com')
   const call = backend(service, 'r3')
-  // #W3376900 是人体工学椅，category=furniture —— policy 的时限表里刻意没有它
+  // #W3376900은 인간공학적 의자로, category=furniture 이지만 정책의 시간표에는 고의로 포함되지 않았습니다.
   const result = await call('return_items', { orderId: '#W3376900' })
   assert.equal(result.data.blocked, 'policy_gap')
   assert.match(result.content, /细则里没有规定/)
   assert.match(result.content, /家具/)
   assert.match(result.content, /transfer_to_human/)
-  // 关键：不能出现任何天数，否则就是编造
+  // 중요: 어떤 경우에도 일수를 포함하지 않아야 합니다. 그렇지 않으면 허구로 간주됩니다.
   assert.ok(!/\d+ 天/.test(result.content), `不该给出天数：${result.content}`)
 })
 
 test('部分退货只退指定款式，金额按选中项算', async () => {
   const service = await verified('r4', 'liuyang@example.com')
   const call = backend(service, 'r4')
-  // #W2094558 含耳机 1299 + 鼠标 379，digital 类 7 天窗口，3 天前签收
+  // #W2094558에는 헤드폰 1299와 마우스 379가 포함된다. digital 카테고리의 반품 기한은 7일이고 배송 완료일은 3일 전이다.
   const preview = await call('return_items', {
     orderId: '#W2094558', itemIds: ['HP_WHITE_ANC'],
   })
@@ -287,7 +283,7 @@ test('礼品卡付款的退款即时退回余额', async () => {
   assert.equal(Math.round((after - before) * 100) / 100, 258)
 })
 
-// —— 改地址与转人工 ——
+// 주소 변경 및 인공 서비스 전환
 
 test('改地址走两段式，第二次才落库', async () => {
   const service = await verified('a1', 'wangfang2277@example.com')

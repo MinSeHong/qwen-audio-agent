@@ -1,3 +1,5 @@
+import { KOREAN, KOREAN_DIAGNOSTICS } from './i18n-ko.mjs'
+
 const ENGLISH = {
   '设置': 'Settings',
   '管理语音、后台 Agent 与桌面应用': 'Manage voice, backend agents, and the desktop app',
@@ -162,11 +164,32 @@ const ENGLISH = {
   '该后台 Agent 没有 npm 安装包，主进程将执行官方安装脚本：\n\n{command}\n\n请确认你信任该脚本来源后再继续。': 'This backend Agent has no npm package. The app will run its official install script:\n\n{command}\n\nContinue only if you trust the script source.',
   '执行': 'Run',
   '皮肤包': 'Skin package',
+  '仅前台聊天': 'Chat only',
+  '自定义 · {seconds} 秒': 'Custom · {seconds} seconds',
+  'Gateway 未连接，打开设置': 'Gateway disconnected. Open Settings',
+  'Gateway 未连接 · 点击设置': 'Gateway disconnected · Click for Settings',
+  'Gateway 已连接': 'Gateway connected',
+  '远程 Gateway 连接凭证已保存。': 'Remote Gateway credentials saved.',
+  'Gateway 连接失败': 'Gateway connection failed',
+  '千问 Audio 提醒': 'Qwen Audio reminder',
+  '内置 Gateway 意外退出': 'Built-in Gateway stopped unexpectedly.',
+  'Qwen Audio Agent 无法启动': 'Qwen Audio Agent could not start',
+  '重启更新': 'Restart to update',
+  '正在检查更新…': 'Checking for updates…',
+  '发现新版本 {version}，正在下载{percent}…': 'Version {version} found, downloading{percent}…',
+  '新版本 {version} 已就绪': 'Version {version} is ready',
+  '已是最新版本': 'Up to date',
+  '检查更新失败': 'Update check failed',
+  '当前环境不支持自动更新': 'Automatic updates are unavailable in this environment',
+  '暂未发布可用于自动更新的版本': 'No automatic update has been published yet',
+  '网络连接失败，请稍后重试': 'Network connection failed. Try again later.',
+  '当前安装包未签名，无法自动更新': 'This package is unsigned and cannot update automatically',
 }
 
 export function normalizeDesktopLanguage(value) {
   const language = String(value || '').trim().toLowerCase()
   if (language === 'en' || language.startsWith('en-')) return 'en'
+  if (language === 'ko' || language.startsWith('ko-')) return 'ko'
   if (language === 'zh' || language.startsWith('zh-')) return 'zh-CN'
   return 'auto'
 }
@@ -174,14 +197,24 @@ export function normalizeDesktopLanguage(value) {
 export function effectiveDesktopLanguage(value, systemLanguage = '') {
   const configured = normalizeDesktopLanguage(value)
   if (configured !== 'auto') return configured
-  return /^zh(?:-|$)/i.test(String(systemLanguage || '')) ? 'zh-CN' : 'en'
+  const system = normalizeDesktopLanguage(systemLanguage)
+  return system === 'auto' ? 'en' : system
 }
 
 export function desktopTranslator(language, systemLanguage = '') {
-  const english = effectiveDesktopLanguage(language, systemLanguage) === 'en'
+  const catalog = { en: ENGLISH, ko: KOREAN }[effectiveDesktopLanguage(language, systemLanguage)]
   return (text, params) => {
     const source = String(text ?? '')
-    const translated = english ? (ENGLISH[source] ?? source) : source
+    const entry = Object.hasOwn(catalog ?? {}, source) ? catalog[source] : undefined
+    if (entry === undefined && catalog === KOREAN && /\p{Script=Han}/u.test(source)) {
+      for (const [pattern, template] of KOREAN_DIAGNOSTICS) {
+        const match = pattern.exec(source)
+        if (match) return template.replace(/\{(\d+)\}/g, (_, index) => (
+          Object.hasOwn(KOREAN, match[index]) ? KOREAN[match[index]] : match[index]
+        ))
+      }
+    }
+    const translated = entry ?? source
     if (!params) return translated
     return translated.replace(/\{(\w+)\}/g, (match, key) => (
       key in params ? String(params[key]) : match
@@ -208,7 +241,7 @@ export function localizeDesktopError(value, translate) {
   ]
   if (translate('设置') === '设置') return text
   for (const [pattern, replacement] of replacements) {
-    if (pattern.test(text)) return text.replace(pattern, replacement)
+    if (pattern.test(text)) return text.replace(pattern, translate(replacement))
   }
   return translate(text)
 }
@@ -217,7 +250,7 @@ const originalText = new WeakMap()
 const originalAttributes = new WeakMap()
 
 export function localizeDesktopDocument(document, translate, language) {
-  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN'
+  document.documentElement.lang = language
   const walker = document.createTreeWalker(
     document.body,
     globalThis.NodeFilter?.SHOW_TEXT ?? 4,

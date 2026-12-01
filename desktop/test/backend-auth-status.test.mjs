@@ -167,7 +167,7 @@ test('runs Windows authentication commands stored in a directory with spaces', {
       platform: 'win32',
     })).status, 'authenticated')
 
-    // 不含空格的路径保持原样传入，行为不变。
+    // 공백이 없는 경로는 그대로 전달한다.
     const plain = join(root, 'codex.cmd')
     writeFileSync(plain, ['@echo off', 'echo Not logged in', ''].join('\r\n'))
     assert.equal((await inspectBackendAuthentication('codex', {

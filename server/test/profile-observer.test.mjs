@@ -18,7 +18,7 @@ function conversationStub(messages) {
   return sync
 }
 
-// 四轮用户发言刚好达到 minUserMessages 门槛
+// 사용자 발화 네 번이면 minUserMessages 기준을 정확히 충족한다.
 function transcript(userLines, assistantLines = []) {
   const messages = []
   userLines.forEach((content, index) => {
@@ -84,7 +84,7 @@ test('writes an observation into the candidate pool', async () => {
   assert.equal(slot.evidence[0].quote, '我在学校教语文')
 })
 
-// 核心结构性防护：模型编造的证据必须被挡掉，不能靠 prompt 自觉。
+// 프롬프트 지시에만 의존하지 않고 모델이 만들어 낸 근거를 검사 단계에서 차단해야 한다.
 test('rejects an observation whose quote is not in the user turns', async () => {
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['一', '二', '三', '四']),
@@ -108,8 +108,7 @@ test('rejects an observation whose quote is not in the user turns', async () => 
   assert.deepEqual(reasons(auditRecords), ['quote_not_from_user'])
 })
 
-// 同一条防护顺带挡住「把助手的话当成用户偏好」——对标 OpenClaw 对
-// untrusted/system 来源候选的结构性剔除。
+// 같은 검사로 어시스턴트의 발화를 사용자 선호도로 기록하는 일도 막는다. OpenClaw가 untrusted/system 출처의 후보를 구조적으로 제외하는 방식과 같다.
 test('rejects a quote taken from the assistant turns', async () => {
   const { pool, observer, auditRecords } = harness({
     messages: transcript(
@@ -135,8 +134,8 @@ test('rejects a quote taken from the assistant turns', async () => {
   assert.deepEqual(reasons(auditRecords), ['quote_not_from_user'])
 })
 
-// 自我强化循环：USER.md 里已生效的画像出现在 instructions 而不是对话轮里，
-// 因此永远通不过 quote 校验，不会被当成新证据反复确认。
+// USER.md에 반영된 프로필은 대화 발화가 아닌 instructions에 들어간다. 따라서 quote 검사를 통과할 수 없고, 같은 근거를 새 관찰로 되풀이해
+// 확인하는 일을 막는다.
 test('cannot re-confirm an already injected profile without fresh user evidence', async () => {
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['今天天气不错', '嗯', '好', '知道了']),
@@ -145,7 +144,7 @@ test('cannot re-confirm an already injected profile without fresh user evidence'
         field: 'occupation',
         value: '中学语文老师',
         relation: 'same',
-        // 模型从「当前已知画像」里抄回来的，不是用户本场说的
+        // 모델이 ‘현재 알려진 프로필’에서 복사한 내용이다. 사용자는 이번 세션에서 이 말을 하지 않았다.
         quote: '职业：中学语文老师',
       }],
     }),
@@ -209,7 +208,7 @@ test('records pool_rejected when the pool refuses the value', async () => {
     messages: transcript(['说短点', '二', '三', '四']),
     reply: JSON.stringify({
       observations: [{
-        // 枚举字段的词表外取值：模型分类失败，槽位池会拒
+        // 열거형에 없는 값은 모델의 분류 실패이므로 후보 슬롯에서 거절한다.
         field: 'response_length',
         value: '短一些',
         relation: 'same',
@@ -274,13 +273,13 @@ test('passes the relation through to the pool', async () => {
   assert.equal(slots[0].confirm, 2, 'refine 要保留已攒的确认次数')
 })
 
-// 不给现值，模型没法区分「精化」和「矛盾」。对标 LangMem 把 existing 一起喂回。
+// 모델이 기존 값을 구체화한 것인지 기존 값과 모순되는지 구분하도록 현재 값도 전달한다. LangMem이 existing을 함께 전달하는 방식과 같다.
 test('includes the known profile but never the assistant turns', async () => {
   const { pool, observer, calls } = harness({
     messages: transcript(['我教语文', '二', '三', '四'], ['要不要我列个提纲']),
   })
   pool.observe({ ownerId: 'u1', sessionId: 's0', field: 'occupation', value: '老师' })
-  // 只有【已晋升】的值才算已知画像，所以这里要先转 active
+  // 정식 반영된 값만 알려진 프로필에 포함되므로 먼저 active 상태로 바꾼다.
   pool.markPromoted('u1', 'occupation')
 
   await observer.run({
@@ -293,17 +292,16 @@ test('includes the known profile but never the assistant turns', async () => {
   assert.match(user, /occupation: 老师/)
   assert.match(user, /response_length: （未知）/)
   assert.match(user, /用户: 我教语文/)
-  // 助手轮刻意不给：它是污染源，模型会从助手说了什么反推用户偏好。
-  // 代价是「太长了」这类脱离上下文读不懂的话推不出来 —— 那本来就该答 unknown。
+  // 어시스턴트의 말을 보고 사용자 선호도를 역추론하지 않도록 어시스턴트 발화는 전달하지 않는다. 문맥 없이 ‘너무 길어’라고만 한 경우에는 unknown으로 답하는
+  // 것이 맞다.
   assert.doesNotMatch(user, /助手:/, '助手轮不得进入观察器的输入')
   assert.doesNotMatch(user, /要不要我列个提纲/)
   assert.match(system, /答不出来就填 unknown/)
 })
 
 test('hides tentative slots from the prompt so confirmations can accumulate', async () => {
-  // 这条锁死一个防死锁设计。把还在攒确认的候选当「已知画像」报给模型，模型就
-  // 不再报同一个值，confirm 卡在 1 而门槛要 2 —— 晋升机制整体失效且不报错。
-  // 实测：明明三场都说「我用 Rust」，四轮里只有一轮攒够；候选隐形后变 3/4。
+  // 아직 확인 중인 후보를 ‘알려진 프로필’로 모델에 보여 주면 모델이 같은 값을 다시 보고하지 않아 confirm이 1에 머문다. 기준 2를 채울 수 없어 오류 없이
+  // 반영이 멈춘다. 실제로 세 세션 모두에서 ‘Rust를 쓴다’고 해도 네 차례 실험 중 한 번만 조건을 충족했고, 후보를 숨긴 뒤에는 세 번 충족했다.
   const { pool, observer, calls } = harness({
     messages: transcript(['我平时写 Rust', '二', '三', '四']),
   })
@@ -316,18 +314,16 @@ test('hides tentative slots from the prompt so confirmations can accumulate', as
     messages: observer.conversationSync.list(),
   })
   const [{ user }] = calls
-  // 只看画像那一段：转写里本来就有「我平时写 Rust」，整篇搜是搜不出结论的
+  // 대화록에도 이미 ‘나는 평소 Rust를 쓴다’라는 문장이 있으므로 프로필 구간만 검사해야 기록 여부를 구분할 수 있다.
   const snapshot = user.split('##').find(part => part.startsWith(' 当前已知画像'))
   assert.doesNotMatch(snapshot, /Rust/, 'tentative 候选不得出现在已知画像里')
   assert.match(user, /special_skills: （未知）/)
 })
 
 test('rejects a conclusion that cannot be anchored in its own quote', async () => {
-  // quote 逐字校验只保证「这句话用户真说过」，不保证「从这句话推得出这个结论」。
-  // 实测 4 场里 3 场栽在后者上，每条都有合法 quote。判据是「改写」与「跳跃」之分：
-  // 结论的字面成分能在证据里找到落点才算改写。
-  // 载体用 occupation 而不是 response_*：后者要先过「指向助手」那道门，
-  // 会把这条测试短路成 quote_not_about_interaction，测不到锚定判据本身。
+  // quote를 글자 단위로 대조해도 사용자가 실제로 한 말이라는 점만 보장한다. 유효한 quote가 있어도 결론을 뒷받침하지 못한 경우가 실제 네 세션 중 세
+  // 번이었다. 결론을 구성하는 표현을 원문에서 찾을 수 있는지 검사한다. 이 검사에 도달하도록 occupation을 사용한다. response_*를 쓰면 어시스턴트에게
+  // 한 말인지 검사하는 단계에서 quote_not_about_interaction으로 먼저 끝난다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['所有权那块我不太确定', '二', '三', '四']),
     reply: JSON.stringify({
@@ -355,7 +351,7 @@ test('accepts a conclusion whose wording is anchored in the quote', async () => 
     reply: JSON.stringify({
       observations: [{
         field: 'occupation',
-        // 「高中语文」在原话里 —— 这是改写，不是跳跃
+        // 원문에 ‘고등학교 국어’가 있으므로 근거가 있는 바꾸어쓰기다.
         value: '高中语文老师',
         relation: 'same',
         quote: '我在市一中教高中语文',
@@ -372,13 +368,13 @@ test('accepts a conclusion whose wording is anchored in the quote', async () => 
 })
 
 test('rejects a value that merely parrots the quote', async () => {
-  // 同样用 occupation 做载体，避开「指向助手」的前置判据
+  // 여기서도 occupation을 사용해 어시스턴트에게 한 말인지 확인하는 선행 검사를 건너뛴다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['我在市一中教高中语文', '二', '三', '四']),
     reply: JSON.stringify({
       observations: [{
         field: 'occupation',
-        // 值就是原话本身 —— 模型在复读，没有提取出特征
+        // 값은 원래 문장 자체입니다 — 모델이 반복하고 있어 특징을 추출하지 못했습니다.
         value: '我在市一中教高中语文',
         relation: 'same',
         quote: '我在市一中教高中语文',
@@ -396,8 +392,8 @@ test('rejects a value that merely parrots the quote', async () => {
 })
 
 test('rejects an interaction preference inferred from talk about content', async () => {
-  // 「题干别太长」说的是题目，不是助手的回话方式。枚举字段的值是英文标签，
-  // 锚定判据对它无效，所以改判这句话是否冲着助手说。
+  // ‘지문이 너무 길지 않게’는 문제의 길이에 관한 말이다. 열거형의 값은 영어 레이블이어서 원문과 직접 대조하기 어려우므로, 해당 발화가 어시스턴트의 응답 방식을
+  // 가리키는지 검사한다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['题干别太长，学生读着累', '二', '三', '四']),
     reply: JSON.stringify({
@@ -420,8 +416,7 @@ test('rejects an interaction preference inferred from talk about content', async
 })
 
 test('accepts an imperative interaction directive without a second person', async () => {
-  // 真实指令里大量是省略第二人称的祈使句。只匹配「说话 / 回答」这类长词会把
-  // 它们全部误杀 —— 实测 17 个 case 里这么写只对 13 个。
+  // 실제 지시에는 주어 ‘너’를 생략한 명령문이 많다. ‘말하기’, ‘답하기’처럼 긴 단어만 일치시켰을 때는 이들을 놓쳐 실제 17개 사례 중 13개만 맞혔다.
   const { pool, observer } = harness({
     messages: transcript(['长话短说，别绕弯子', '二', '三', '四']),
     reply: JSON.stringify({
@@ -443,9 +438,8 @@ test('accepts an imperative interaction directive without a second person', asyn
 })
 
 test('splits a merged list value so each item is anchored on its own', async () => {
-  // list 字段的槽位 key 是 field::value，「Rust、Python」这样一条合并值会变成
-  // 独立槽位，与「Rust」不是同一个，谁的 confirm 都攒不够。拆开后每项各自过
-  // 锚定校验，于是本场没提到的那些会被自然滤掉。
+  // 목록 필드의 슬롯 키는 field::value다. ‘Rust, Python’을 합친 채로 저장하면 ‘Rust’와 별도 슬롯이 되어 어느 쪽도 충분한 confirm을
+  // 쌓지 못한다. 항목을 나눠 각각 원문과 대조하면 현재 세션에서 언급하지 않은 값도 걸러진다.
   const { pool, observer } = harness({
     messages: transcript(['我平时主要写 Rust 和一点 Python', '二', '三', '四']),
     reply: JSON.stringify({
@@ -463,15 +457,15 @@ test('splits a merged list value so each item is anchored on its own', async () 
     sessionId: 's1',
     messages: observer.conversationSync.list(),
   })
-  // Haskell 不在原话里，只有前两项落地
+  // 원문에 Haskell이 없으므로 앞의 두 항목만 반영한다.
   assert.deepEqual(pool.list('u1').map(slot => slot.value), ['Rust', 'Python'])
 })
 
-// ── 问答形态：unknown / basis / vs_known ──
+// 질문과 답변 형식에서 unknown, basis, vs_known을 확인한다.
 
 test('answers 形态：unknown 字段被静默丢弃，不记 skip', async () => {
-  // 每场四个字段本来就有近一半是 unknown，逐条记 skip 会把审计刷满，
-  // 真正的异常（empty_value、quote 对不上）反而看不见了。
+  // 세션마다 네 필드 중 절반 가까이가 unknown이다. 이들을 모두 skip으로 감사 로그에 남기면 empty_value나 quote 불일치 같은 실제 이상을 찾기
+  // 어렵다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['我在市一中教高中语文', '二', '三', '四']),
     reply: JSON.stringify({
@@ -486,12 +480,12 @@ test('answers 形态：unknown 字段被静默丢弃，不记 skip', async () =>
 
   await observer.run({ ownerId: 'u1', sessionId: 's1', messages: observer.conversationSync.list() })
   assert.deepEqual(pool.list('u1').map(slot => slot.value), ['高中语文老师'])
-  // 只有一条 observed，三条 unknown 不留痕
+  // observed 한 건만 기록하고 unknown 세 건은 기록하지 않는다.
   assert.deepEqual(auditRecords.map(event => event.op), ['observe'])
 })
 
 test('answers 形态：空 value 仍然记 empty_value，不当作 unknown', async () => {
-  // 空串是模型输出残缺，属于异常；和「主动认不知道」混为一谈会把异常藏掉。
+  // 빈 문자열은 모델의 출력이 불완전한 오류다. 모델이 모른다고 명시한 응답과 합치면 오류를 놓친다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['我在市一中教高中语文', '二', '三', '四']),
     reply: JSON.stringify({
@@ -616,13 +610,13 @@ test('vs_known 写了不认识的词时按值本身推断关系', async () => {
 
   await observer.run({ ownerId: 'u1', sessionId: 's1', messages: observer.conversationSync.list() })
   const [slot] = pool.list('u1')
-  // relation 解析不出来 → 交给槽位池按「值变了就是矛盾」兜底
+  // relation을 해석하지 못하면 슬롯에서 값의 변경을 기존 값과의 모순으로 처리한다.
   assert.equal(slot.value, '程序员')
   assert.equal(slot.confirm, 1)
 })
 
 test('answers 与 observations 两种键名都能解析', async () => {
-  // 旧键名留着是为了不让任何还在用旧格式的调用方硬失败
+  // 예전 형식을 사용하는 호출자가 오류 없이 계속 동작하도록 이전 키 이름도 지원한다.
   const { pool, observer } = harness({
     messages: transcript(['我平时主要写 Rust', '二', '三', '四']),
     reply: JSON.stringify({
@@ -647,15 +641,15 @@ test('两种键名都没有时报错，且不会打断会话关闭', async () =>
 })
 
 test('response_style 也要过「指向助手」这道门，尽管它是自由文本', async () => {
-  // 判据一开始按值形态（枚举/自由文本）分支，于是 response_style 绕过了这道门。
-  // 实测漏进 response_style=「题干和选项精简」，证据是「题干别太长，学生读着累」
-  // —— 说的明明是题目。两个 response_* 是同一类偏好，判据必须同一套。
+  // 처음에는 값의 형태가 열거형인지 자유 입력인지에 따라 분기해 response_style이 이 검사를 건너뛰었다. 실제로 ‘학생이 읽기 힘드니 지문이 너무 길지 않게
+  // 해 줘’라는 문제 작성 요청이 response_style의 ‘지문과 선택지를 간결하게’로 기록됐다. 두 response_* 필드는 같은 종류의 선호도이므로 동일하게
+  // 검사한다.
   const { pool, observer, auditRecords } = harness({
     messages: transcript(['题干别太长，学生读着累', '选项也精简一些', '三', '四']),
     reply: JSON.stringify({
       answers: [{
         field: 'response_style',
-        // 刻意让它过得了锚定（题干/选项/精简 都在原话里）也不是复读
+        // 원문에 ‘문제 지문’, ‘선택지’, ‘간결하게’가 모두 있어 근거 검사를 통과하도록 했다. 사용자의 말을 그대로 반복한 사례도 아니다.
         value: '题干和选项精简，避免冗长',
         quote: '题干别太长，学生读着累',
         basis: '用户要求精简',
@@ -688,7 +682,7 @@ test('response_style 由指向助手的话产生时照常收下', async () => {
 })
 
 test('事实类字段不受「指向助手」约束', async () => {
-  // occupation / special_skills 是用户在陈述自己，没有理由要求他冲着助手说。
+  // occupation과 special_skills는 사용자가 자신에 대해 설명하는 필드이므로 어시스턴트를 향한 요청일 필요가 없다.
   const { pool, observer } = harness({
     messages: transcript(['我在市一中教高中语文', '二', '三', '四']),
     reply: JSON.stringify({
@@ -707,9 +701,8 @@ test('事实类字段不受「指向助手」约束', async () => {
 })
 
 test('splits a quote the model stitched from several turns', async () => {
-  // 模型常把多句话拼成一个 quote。拼接串本身可能通不过 quote 校验，
-  // 那会让整条观察作废 —— 实测三场会话里第 1 场因此收下 0 条，
-  // 跨会话确认从源头就断了。拆开之后每个值各自去找能支撑它的那一段。
+  // 모델이 여러 발화를 하나의 quote로 이어 붙이면 원문 대조에 실패해 관찰 전체를 잃을 수 있다. 실제 세 세션 중 첫 세션에서 이런 이유로 관찰이 한 건도 남지
+  // 않아 여러 세션에 걸친 확인이 불가능했다. 인용문을 나눠 값마다 대응하는 근거 구절을 찾는다.
   const { pool, observer } = harness({
     messages: transcript([
       '我平时主要写 Rust',
@@ -730,16 +723,14 @@ test('splits a quote the model stitched from several turns', async () => {
 
   await observer.run({ ownerId: 'u1', sessionId: 's1', messages: observer.conversationSync.list() })
   const slots = pool.list('u1')
-  // 真正修好的是「拼接不再让整条作废」：Rust 拿到了自述那一段
+  // 이제 여러 발화를 이어 붙인 quote 때문에 관찰 전체가 무효가 되지 않는다. Rust에는 사용자가 직접 설명한 구절이 근거로 연결된다.
   const rust = slots.find(slot => slot.value === 'Rust')
   assert.ok(rust, '拼接的 quote 不该让整条观察作废')
   assert.equal(rust.evidence[0].quote, '我平时主要写 Rust', '应当拆回自述那一段')
 
-  // 已知局限：锚定判据只看字面重合，挡不住「求助句被当成掌握的证据」——
-  // 「帮我看看这段 async 代码」字面上含 async，于是 async 编程 也过得去。
-  // 这一类已试过三种解法并全部否证（basis 推断词 3/4、quote 自述句式 4/6、
-  // 排除求助句 5/6，都不如不加）。special_skills 的取向是宁错勿漏：
-  // 档案里多一行不精确的技能，代价远小于学不到。
+  // 근거 검사는 원문에 같은 표현이 있는지만 확인하므로 ‘이 async 코드를 봐 줘’라는 요청도 ‘async 프로그래밍’ 능력의 근거로 통과한다. 이를 구분하려고
+  // basis의 추론 표현 검사(3/4), quote의 자기 서술 문형 검사(4/6), 도움 요청 제외(5/6)를 시도했지만 모두 기존 방식보다 성적이 낮았다.
+  // special_skills는 다소 부정확한 능력 하나를 추가하는 것보다 실제 능력을 놓치는 비용을 더 크게 본다.
   const asyncSlot = slots.find(slot => slot.value === 'async 编程')
   if (asyncSlot) {
     assert.equal(asyncSlot.evidence[0].quote, '帮我看看这段 async 代码')

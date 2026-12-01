@@ -768,8 +768,8 @@ export class AgentTaskRuntime {
 
   async getAgentTaskStatus(callId, turnId, args) {
     if (args.list_all === true) {
-      // 不限定 sessionId：用户问「上周让你整理的那个报告呢」时已是新会话，
-      // 限定当前会话会让历史工作永远查不到。
+      // sessionId를 제한하지 않음: 사용자가 '지난주에 정리해 달라고 한 보고서가 어디야?'라고 묻는 경우 새 세션이므로, 현재 세션을 제한하면 과거 작업을 영원히
+      // 찾을 수 없게 됩니다.
       const tasks = this.host.taskOperations.list({
         ownerId: this.host.ownerId,
       }).slice(0, 20).map(task => ({

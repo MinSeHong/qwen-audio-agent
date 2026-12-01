@@ -1,32 +1,29 @@
-// 客服工作台的服务器。发一个 index.html，并把网关与 service 的请求代理过去。
+// 고객 상담 화면 서버. index.html을 제공하고 게이트웨이 및 service 요청을 프록시한다.
 //
-// 【为什么必须代理 —— 这一条我起先判断错了】
-// 第一版写的是「不代理任何请求，页面直接打网关和 service，加一层代理只会多一个
-// 可能挂掉的环节」。实测浏览器直接报：
+// 왜 프록시링이 필수인가 — 이 부분은 처음에 잘못 판단했다. 첫 번째 버전에서는 "어떤 요청도 프록시링하지 않고, 페이지가 게이트웨이와 서비스를 직접 호출하는
+// 방식"을 제안했는데, 추가된 프록시 계층은 단지 고장 날 수 있는 링크 하나를 더 만들 뿐이라고 생각했었다. 실제 테스트 결과 브라우저에서 직접 오류가 발생했다:
 //   WebSocket ws://127.0.0.1:18889/api/realtime → 403
 //   fetch http://127.0.0.1:18889/api/... → {"error":"origin not allowed"}
 //
-// 追到 server/src/core/request-security.mjs：网关做的是 DNS rebinding 防护，
-// 而且判据是【origin 的 host 必须等于请求的 host】—— 跨端口无论如何都过不了，
-// 连 config.allowedOrigins 也绕不开这一条（它同样要求 host 相等）。
+// server/src/core/request-security.mjs에서 게이트웨이는 DNS 리바인딩을 막기 위해 origin의 host가 요청의 host와 일치하는지
+// 검사한다. 포트가 다르면 이 조건을 만족하지 않으며 config.allowedOrigins에도 같은 검사가 적용된다.
 //
-// 那不是可以配置放宽的东西，是有意的安全边界。框架自带的 web 界面挂在网关的
-// / 路径上，天然同源，所以碰不到这个问题。我们的工作台是独立进程，
-// 只能把自己变成同源入口 —— 也就是代理。
+// 이 제한은 의도한 보안 경계이며 설정으로 완화할 수 없다. 프레임워크의 웹 UI는 게이트웨이의 / 경로에서 서비스되므로 출처가 같다. 독립 프로세스인 작업 콘솔은
+// 직접 프록시가 되어 단일 출처를 제공해야 한다.
 //
-// service（3110）那边其实开了 Access-Control-Allow-Origin: *，本可以直连。
-// 但两套请求走两个地址会让「工作台连不上是谁的问题」难以判断，所以一并代理。
+// service(3110)에서 Access-Control-Allow-Origin: * 를 열어두었으므로 직접 연결도 가능했습니다. 하지만 두 가지 요청이 두 개의
+// 주소로 갈 경우 '데스크톱 연결 실패 원인'을 판단하기 어렵기 때문에 모두 프록시합니다.
 
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { serveBrowserLocale } from '../browser-locales.mjs'
 import { pathToFileURL } from 'node:url'
 import { connect } from 'node:net'
 import { resetCustomer } from './customer-reset.mjs'
 
 const PAGE = new URL('./index.html', import.meta.url)
-// 【必须显式列出来】下面那条"其余路径一律发同一页"的兜底会把 /voice.mjs
-// 也回成 HTML，浏览器于是报 "Expected a JavaScript module but got text/html"，
-// 而页面其他部分照常工作 —— 只有语音按钮点了没反应。
+// [명시적으로 나열해야 함] 아래 '나머지 경로는 모두 같은 페이지로 리디렉션'이라는 백업 규칙 때문에 /voice.mjs도 HTML로 되돌아가서 브라우저가
+// "JavaScript 모듈을 기대했는데 text/html을 받음" 오류를 보고, 나머지 페이지는 정상 작동하지만 음성 버튼만 반응하지 않습니다.
 const MODULES = Object.freeze({
   '/voice.mjs': new URL('./voice.mjs', import.meta.url),
 })
@@ -36,7 +33,7 @@ const SERVICE = process.env.CS_SERVICE_ORIGIN || 'http://127.0.0.1:3110'
 const AGENT = process.env.CS_AGENT_ORIGIN
   || new URL(process.env.CS_AGENT_CARD_URL || 'http://127.0.0.1:3120/.well-known/agent-card.json').origin
 
-// /api/service/* 归 service，其余 /api/* 与 WebSocket 归网关。
+// /api/service/* 는 service로, 나머지 /api/* 와 WebSocket은 게이트웨리로 라우팅합니다.
 function upstreamFor(pathname, origins) {
   return pathname.startsWith('/api/service/') ? origins.serviceOrigin : origins.gatewayOrigin
 }
@@ -47,8 +44,8 @@ function isProxied(pathname) {
 
 async function proxyHttp(request, response, url, origins) {
   const target = new URL(url.pathname + url.search, upstreamFor(url.pathname, origins))
-  // 【不转发 Origin】转发了就等于把跨源问题原样带给网关。
-  // 代理的作用正是让上游看到一个同源请求。
+  // [Origin 헤더 프록시하지 않음] 프록시하면 게이트웨이로 크로스오리진 문제를 그대로 전달하는 꼴이 됩니다. 프록시의 역할은 상류에서 동일한 출처 요청을 보게
+  // 하는 것입니다.
   const headers = {}
   for (const [key, value] of Object.entries(request.headers)) {
     if (['host', 'origin', 'referer', 'connection'].includes(key)) continue
@@ -74,13 +71,13 @@ async function proxyHttp(request, response, url, origins) {
 
   const outHeaders = {}
   upstream.headers.forEach((value, key) => {
-    // content-encoding 由 fetch 解过了，转发它会让浏览器二次解压失败。
+    // content-encoding은 fetch가 이미 디코딩했으므로, 프록시하면 브라우저가 두 번 압축 해제하려고 해서 실패합니다.
     if (['content-encoding', 'content-length', 'transfer-encoding'].includes(key)) return
     outHeaders[key] = value
   })
   response.writeHead(upstream.status, outHeaders)
 
-  // SSE 要逐块转发，不能等 body 读完 —— 它永远不会结束。
+  // SSE는 전체 body를 읽을 때까지 기다리지 않고 블록 단위로 순차적으로 프록시해야 합니다 — body가 끝날 시간이 없습니다.
   if (!upstream.body) {
     response.end()
     return
@@ -97,8 +94,8 @@ async function proxyHttp(request, response, url, origins) {
   pump().catch(() => response.destroy())
 }
 
-// WebSocket 升级：直接在 TCP 层对接，不解析帧。
-// 【去掉 Origin 头】和 HTTP 那边同一个理由。
+// WebSocket 업그레이드: TCP 레이어에서 직접 연결하고 프레임을 파싱하지 않습니다.
+// [Origin 헤더 제거] HTTP와 같은 이유입니다.
 function proxyUpgrade(request, socket, head, gatewayOrigin) {
   const upstream = new URL(gatewayOrigin)
   const target = connect(
@@ -127,6 +124,7 @@ export function createClientServer({ gatewayOrigin = GATEWAY, serviceOrigin = SE
   let resetting = false
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`)
+    if (serveBrowserLocale(request, response, url, import.meta.url)) return
 
     if (url.pathname === '/api/customer-service/reset' && request.method === 'POST') {
       if (request.headers.origin && new URL(request.headers.origin).host !== request.headers.host) {
@@ -185,7 +183,7 @@ export function createClientServer({ gatewayOrigin = GATEWAY, serviceOrigin = SE
       response.end(source)
       return
     }
-    // 其余路径一律发同一页 —— 没有路由，刷新任何地址都能进。
+    // 나머지 경로는 같은 페이지로 응답한다. 별도 라우팅이 없어 어떤 주소든 새로고침할 수 있다.
     let html
     try {
       html = readFileSync(PAGE)
@@ -197,7 +195,7 @@ export function createClientServer({ gatewayOrigin = GATEWAY, serviceOrigin = SE
     response.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': html.length,
-      // 改一行 HTML 刷新就生效。演示界面缓存只会碍事。
+      // 한 줄의 HTML을 수정하고 새로고침하면 즉시 반영됩니다. 데모 인터페이스 캐시는 방해가 됩니다.
       'Cache-Control': 'no-store',
     })
     response.end(html)

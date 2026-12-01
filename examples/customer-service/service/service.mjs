@@ -3,8 +3,7 @@ import { executeTool } from './tools/registry.mjs'
 import { auditUtterance } from './output-audit.mjs'
 import { loadGuards } from './guards.mjs'
 
-// 唯一的执行入口。两个 MCP 面都调这里 —— 这是「同一个领域可以跨两个工具面，
-// 但只保留一份 executor 和状态源」的落点。
+// 두 MCP 인터페이스가 공유하는 단일 실행 진입점이다. 같은 도메인을 두 도구 인터페이스에서 이용하면서 executor와 상태 저장소는 하나만 유지한다.
 export class CustomerService {
   constructor({ store = new ServiceStateStore(), scenarios } = {}) {
     this.store = store
@@ -35,29 +34,25 @@ export class CustomerService {
     return this.store.mutable(sessionId).pendingApprovals?.delete(token) || false
   }
 
-  // 切换到另一位客户：同一个 sessionId 背后换一份全新的库。
-  // 为什么是重绑而不是换 sessionId，见 state-store.mjs 里那段说明。
+  // 다른 고객으로 전환: 동일한 sessionId 뒤에 완전히 새로운 라이브러리를 연결합니다. 왜 재바인딩인지 sessionId를 바꾸는 것이 아니라,
+  // state-store.mjs에 있는 설명을 참조하세요.
   newCustomer(sessionId, domain) {
     if (this.scenarios?.owns(sessionId)) throw new Error('Load a fresh tau scenario instead of switching a demo customer')
     return this.store.newCustomer(sessionId, domain)
   }
 
-  // 审计客服【说出去的话】。
+  // 고객 상담원이 실제로 말한 내용을 감사한다.
   //
-  // 【toolOutputs 从审计记录里取，不要让调用方传】
-  // 它用来判定「这个数字有没有出处」—— 工具真的返回过的数字不算编。
-  // 让界面传的话，它传什么都行 —— 那审计就形同虚设：
-  // 模型编了一个数，界面把那个数当成「工具说过的」传回来，就过了。
+  // toolOutputs는 호출자에게 받지 않고 감사 기록에서 읽는다. 도구가 실제로 반환한 숫자는 근거가 있는 수치이지만, UI가 임의로 넘길 수 있다면 모델이
+  // 지어낸 수치를 도구 결과로 다시 제출해 검사를 통과시킬 수 있다.
   //
-  // 【取证用 store.toolOutputs，不是 audit 的 summary】
-  // 这里原先写的是 (session.audit || []).map(entry => entry.summary)，
-  // 注释还断言「summary 就是工具当时返回的话」—— 那句话是错的：
-  // summary 是给界面看的动作摘要（"查看 CYR8809"、"列出 3 笔预订"），
-  // 而且 appendAudit 把它截到 200 字。
+  // 감사의 근거는 store.toolOutputs에서 가져온다. 이전 코드는 (session.audit || []).map(entry => entry.summary)를
+  // 사용했지만 summary는 도구의 실제 반환값이 아니다. “CYR8809 조회”, “예약 3건 표시”와 같은 UI용 작업 요약이며 appendAudit가 200자로
+  // 자른다.
   //
-  // 于是 toolOutputs 里从来没有金额，模型说出【任何】金额都被判「没有出处」。
-  // 实测：get_reservation 返回过 ￥980.00，客服照实说"980元"仍然报违规。
-  // 误报比漏报更坏 —— 满屏红字之后没人再当真，真违规也就淹了。
+  // toolOutputs 에는 금액이 없으므로, 모델이 출력한 【어떤】금액이라도 "출처가 없다"고 판정받는다. 실제 테스트 결과: get_reservation가
+  // ￥980.00을 반환했는데, 상담원이 그대로 "980 원"이라고 말해도 여전히 위반으로 잡힌다. 허위 양성 오류가 누락 오류보다 더 나쁘다 — 화면에 빨간 글자가
+  // 가득 차면 아무도 진지하게 듣지 않게 되고, 진짜 위반 사항이 묻히게 된다.
   auditOutput(sessionId, text) {
     if (this.scenarios?.owns(sessionId)) throw new Error('Demo output audit is not configured for tau scenarios')
     const session = this.store.snapshot(sessionId)
@@ -69,14 +64,11 @@ export class CustomerService {
     })
   }
 
-  // surface 必须由调用方传，而且只能是这两个值。
-  // 它进 audit 记录 —— 「这个不可逆动作是从哪个面调进来的」
-  // 事后从日志推不出来，只能在调用时记下。
+  // surface는 호출자가 허용된 두 값 중 하나로 지정해야 한다. 되돌릴 수 없는 작업을 어떤 도구 인터페이스에서 요청했는지 나중에 로그만으로 추론할 수 없으므로
+  // 호출 시점에 audit 기록에 남긴다.
   //
-  // 【domain 从会话里取，不从参数取】
-  // registry 按域挑工具集，而域是会话的属性 —— 一通电话开始时就定了。
-  // 让调用方传 domain 会有个隐患：前台传 retail、后台传 airline，
-  // 两边看到不同的工具面而读同一份库。所以这里以会话为准。
+  // registry는 domain에 따라 도구를 고른다. domain은 통화 시작 시 세션에 정해진다. 호출자가 지정하게 하면 같은 저장소를 읽으면서 frontend는
+  // retail, backend는 airline 도구를 볼 수 있으므로 세션에서 가져온다.
   async execute(name, args, { sessionId = 'default', surface = 'backend', domain } = {}) {
     if (surface !== 'frontend' && surface !== 'backend') {
       throw new TypeError(`Unknown tool surface: ${surface}`)

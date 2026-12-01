@@ -1,10 +1,7 @@
-// 对话态：秒级瞬态，实时交互永远优先于后台态展示。
+// 잠시 표시되는 실시간 대화 상태는 백그라운드 상태보다 우선한다.
 const CONVERSATION_STATES = new Set(['listening', 'processing', 'speaking'])
 
-// 悬浮球视觉状态仲裁器：所有事件源收敛为单一状态，优先级从高到低：
-// 生命周期（hidden/waking）→ 连接异常（error）→ 对话态 →
-// working（后台任务执行中）→ occupied（他端占用）→ connecting → idle。
-// 授权请求是独立的前后台交互，不占用 Agent 动画状态。
+// 플로팅 버튼은 여러 이벤트로부터 하나의 표시 상태를 선택한다. 우선순위는 수명 주기(hidden/waking), 오류(error), 대화, working, occupied, connecting, idle 순이다. 권한 요청은 별도로 표시한다.
 export function resolveOrbVisualState({
   lifecycle = 'active',
   runtimeState = null,

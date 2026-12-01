@@ -25,12 +25,12 @@ test('blocks credential keywords in both languages', () => {
 })
 
 test('blocks secret-shaped strings without keywords', () => {
-  // sk- 前缀密钥
+  // sk-로 시작하는 키.
   assert.equal(containsSensitiveContent('sk-a1b2c3d4e5f6g7h8'), true)
-  // 11-19 位连续数字：手机号、银行卡、证件号
+  // 11~19자리 연속 숫자에 해당하는 휴대전화 번호, 카드 번호, 신분증 번호.
   assert.equal(containsSensitiveContent('13812345678'), true)
   assert.equal(containsSensitiveContent('6222020200112233445'), true)
-  // base64 风格长串
+  // base64와 비슷한 형태의 긴 문자열.
   assert.equal(
     containsSensitiveContent('YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU2Nzg5'),
     true,
@@ -41,7 +41,7 @@ test('keeps the digit-run boundaries of the 11-19 window', () => {
   assert.equal(containsSensitiveContent('1'.repeat(10)), false)
   assert.equal(containsSensitiveContent('1'.repeat(11)), true)
   assert.equal(containsSensitiveContent('1'.repeat(19)), true)
-  // 20 位不回配：{11,19} 之后要求 \b，长串内部无法满足。
+  // 20자리 숫자의 일부분은 일치시키지 않는다. {11,19} 다음에 단어 경계 \b가 필요하며 연속된 숫자 안에는 그 경계가 없다.
   assert.equal(containsSensitiveContent('1'.repeat(20)), false)
 })
 
@@ -66,13 +66,12 @@ test('lets ordinary conversation content through', () => {
 })
 
 test('errs on the side of over-blocking, per the design stance', () => {
-  // 闸门的取向是宁可误伤：token 的派生词也会命中，由调用方承担误伤代价。
+  // 이 필터는 누락 방지를 우선해 token에서 파생된 단어도 일치시킨다. 그로 인한 오탐은 호출하는 쪽에서 감수한다.
   assert.equal(containsSensitiveContent('we tokenize the input text'), true)
 })
 
 test('pins the known delimiter limitation of the digit-run pattern', () => {
-  // 已知现状：带分隔符的号码各段都短于 11 位，不命中长数字串模式。
-  // 若日后收紧模式，请同步更新此断言。
+  // 현재는 구분자로 나눈 번호의 각 부분이 11자리보다 짧으면 긴 연속 숫자 패턴에 걸리지 않는다. 패턴을 더 엄격하게 바꿀 때는 이 검증도 함께 갱신한다.
   assert.equal(containsSensitiveContent('138-1234-5678'), false)
 })
 

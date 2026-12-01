@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { t } from '../src/i18n.js'
 import {
   defaultAnimations,
   frameAtElapsed,
@@ -176,7 +177,7 @@ test('only idle loops by default and every action is one-shot', () => {
   assert.equal(waving.frames.length, 4)
   assert.equal(waving.loopStart, null)
   assert.equal(waving.fallback, 'idle')
-  // 行内帧索引：第 3 行起始 spriteIndex = 24，末帧时长加长。
+  // 3번 행의 시작 spriteIndex는 24이고 마지막 프레임을 더 오래 표시한다.
   assert.equal(waving.frames[0].spriteIndex, 24)
   assert.equal(waving.frames[3].durationMs, 280)
 
@@ -219,12 +220,12 @@ test('resolves elapsed time to frames across intro, loop, and one-shot tracks', 
     spriteIndex: 11,
     remainingMs: 50,
   })
-  // 播完整段后从 loopStart 段循环：总长 400，循环段 300。
+  // 전체 400ms를 재생한 후 loopStart부터 300ms 구간을 반복한다.
   assert.deepEqual(frameAtElapsed(looping, 400), {
     spriteIndex: 11,
     remainingMs: 100,
   })
-  // 850 → 循环内位置 100 + (450 % 300) = 250，落在第三帧。
+  // 850ms의 반복 구간 위치는 100 + (450 % 300) = 250이므로 세 번째 프레임이다.
   assert.deepEqual(frameAtElapsed(looping, 850), {
     spriteIndex: 12,
     remainingMs: 150,
@@ -239,7 +240,7 @@ test('resolves elapsed time to frames across intro, loop, and one-shot tracks', 
     spriteIndex: 0,
     remainingMs: 50,
   })
-  // one-shot 播完返回 null，由调用方交棒 fallback。
+  // 한 번 재생하는 애니메이션이 끝나면 null을 반환하고 호출자가 대체 트랙으로 전환한다.
   assert.equal(frameAtElapsed(oneShot, 100), null)
 })
 
@@ -255,17 +256,19 @@ test('merges frame/fps overrides and ignores skin-owned lifecycle fields', () =>
   ])
   assert.equal(merged.waving.loopStart, null)
   assert.equal(merged.waving.fallback, 'idle')
-  // 未覆盖的轨道保持默认。
+  // 재정의하지 않은 트랙은 기본값을 유지한다.
   assert.equal(merged.idle.frames.length, 6)
 
   assert.throws(() => resolveAnimations({
     animations: { 'spin': { frames: [] } },
-  }, 72), /至少要包含一帧/)
+  }, 72), { message: t('皮肤动画 {name} 至少要包含一帧', { name: 'spin' }) })
   assert.throws(() => resolveAnimations({
     animations: { 'spin': { frames: [0], fps: 0 } },
-  }, 72), /fps 非法/)
-  // 默认轨道引用超出小网格帧数时同样失败（与 Codex 行为一致）。
-  assert.throws(() => resolveAnimations({}, 8), /越界的帧索引/)
+  }, 72), { message: t('皮肤动画 {name} 的 fps 非法', { name: 'spin' }) })
+  // 기본 트랙이 작은 격자의 프레임 범위를 벗어나면 Codex와 동일하게 실패한다.
+  assert.throws(() => resolveAnimations({}, 8), {
+    message: t('皮肤动画 {name} 引用了越界的帧索引', { name: 'running-right' }),
+  })
 })
 
 test('derives sprite geometry from the frame spec with v1/v2 defaults', () => {
@@ -295,7 +298,7 @@ test('derives sprite geometry from the frame spec with v1/v2 defaults', () => {
     width: 192,
     height: 208,
   })
-  // 第 3 行（waving）第 0 帧：spriteIndex 24。
+  // 3번 행(waving)의 첫 프레임은 spriteIndex 24이다.
   assert.deepEqual(frameRect(geometry, 24), {
     x: 0,
     y: 3 * 208,

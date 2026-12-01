@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useRealtimeVoice from '../../../web/src/realtime/useRealtimeVoice.js'
 import useWebRtcVoice from './useWebRtcVoice.js'
@@ -55,7 +56,7 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController()
     gatewayFetch('/api/health', { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error('无法读取 Gateway 能力')
+      if (!response.ok) throw new Error(ui('无法读取 Gateway 能力'))
       const health = await response.json()
       if (controller.signal.aborted) return
       const next = visualFeatures({ provider: health.realtimeProvider, modelProfile: health.realtimeModelProfile })
@@ -99,67 +100,67 @@ export default function App() {
     if (!text.trim() || !features?.textInput) return
     try { await voice.activateAudio(); setError('') }
     catch (reason) { setError(reason.message); return }
-    if (!voice.sendInput([{ type: 'text', text: text.trim() }])) { setError('Gateway 尚未连接'); return }
+    if (!voice.sendInput([{ type: 'text', text: text.trim() }])) { setError(ui('Gateway 尚未连接')); return }
     setDraft('')
   }
   return <main>
     <header><span className="eyebrow">QWEN AUDIO AGENT · EXAMPLE</span><h1>X-Omni</h1>
-      <p>看见，交流，持续关注。实时多模态助手参考示例。</p>
+      <p>{ui("看见，交流，持续关注。实时多模态助手参考示例。")}</p>
       <div className="status"><span className={`dot ${voice.connectionState === 'connected' ? 'online' : ''}`} />
         {voice.connectionState} · {voice.state} · {TRANSPORT === 'webrtc' ? 'WebRTC' : 'WebSocket'}
-        {TRANSPORT === 'webrtc' && voice.connectionState === 'disconnected' && <button onClick={voice.reconnect}>重新连接</button>}
+        {TRANSPORT === 'webrtc' && voice.connectionState === 'disconnected' && <button onClick={voice.reconnect}>{ui("重新连接")}</button>}
         <button onClick={async () => {
           try { await voice.activateAudio(); setEnabled(value => !value) }
           catch (reason) { setError(reason.message) }
         }}>
-          {enabled ? '静音麦克风' : '开启麦克风'}</button>
+          {enabled ? ui('静音麦克风') : ui('开启麦克风')}</button>
       </div>
     </header>
     <section className="workspace">
       <article className="vision panel">
-        <div className="section-heading"><h2>视觉来源</h2><span>{captureBusy ? '正在采集' : visual.source}</span></div>
+        <div className="section-heading"><h2>{ui("视觉来源")}</h2><span>{captureBusy ? ui('正在采集') : visual.source}</span></div>
         <div className="toolbar">
-          <button onClick={() => select('camera')}>摄像头</button>
-          <button onClick={() => select('screen')}>共享屏幕</button>
-          <label className="button">打开图片<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async event => {
+          <button onClick={() => select('camera')}>{ui("摄像头")}</button>
+          <button onClick={() => select('screen')}>{ui("共享屏幕")}</button>
+          <label className="button">{ui("打开图片")}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async event => {
             try { await captureRef.current.openFile(event.target.files[0]); await capture() }
             catch (reason) { setError(reason.message) }
           }} /></label>
-          <button onClick={() => captureRef.current.stop()}>关闭来源</button>
+          <button onClick={() => captureRef.current.stop()}>{ui("关闭来源")}</button>
         </div>
         <div className="preview">
           <video ref={videoRef} muted playsInline hidden={visual.source === 'image' || !visual.active} />
-          {visual.source === 'image' && preview && <img src={preview} alt="用户选择的图片" />}
-          {!visual.active && <p>先选择来源并授权。尚未采集或发送任何画面。</p>}
+          {visual.source === 'image' && preview && <img src={preview} alt={ui("用户选择的图片")} />}
+          {!visual.active && <p>{ui("先选择来源并授权。尚未采集或发送任何画面。")}</p>}
         </div>
-        <div className="modes" role="group" aria-label="采集模式">
-          <button disabled={!features?.visualTools} className={mode === 'on-demand' ? 'selected' : ''} onClick={() => setMode('on-demand')}>按需采集</button>
-          <button disabled={!features?.continuous} className={mode === 'continuous' ? 'selected' : ''} onClick={() => setMode('continuous')}>持续画面</button>
+        <div className="modes" role="group" aria-label={ui("采集模式")}>
+          <button disabled={!features?.visualTools} className={mode === 'on-demand' ? 'selected' : ''} onClick={() => setMode('on-demand')}>{ui("按需采集")}</button>
+          <button disabled={!features?.continuous} className={mode === 'continuous' ? 'selected' : ''} onClick={() => setMode('continuous')}>{ui("持续画面")}</button>
         </div>
         <p className="hint">{mode === 'on-demand'
-          ? '平时仅本地预览。询问画面时，短时 Omni 视觉会话读取一帧，并把观察结果交回主对话。'
-          : `麦克风开启时，每秒向主 Omni 会话发送一帧。已发送 ${frameCount} 帧。`}</p>
-        {!features?.visualTools && features && <p className="hint">当前接口仅支持持续画面与语音对话，未开放按需识图和观察工具。</p>}
-        {features?.visualTools && <details><summary>观察与解说</summary>
-          <p>明确提出观察条件或要求持续解说后才启动。每 10 秒采样，默认 2 分钟，最多 10 分钟、2 个观察；会产生额外模型费用。</p>
-          <button onClick={() => send('请列出当前视觉观察状态。')}>查看观察状态</button>
-          <button onClick={() => send('停止所有视觉观察和解说。')}>停止所有观察</button>
-          <p>关闭或切换来源、断开页面会停止观察。这不是录像、音频监听或安全告警系统。</p>
+          ? ui('平时仅本地预览。询问画面时，短时 Omni 视觉会话读取一帧，并把观察结果交回主对话。')
+          : ui`麦克风开启时，每秒向主 Omni 会话发送一帧。已发送 ${frameCount} 帧。`}</p>
+        {!features?.visualTools && features && <p className="hint">{ui("当前接口仅支持持续画面与语音对话，未开放按需识图和观察工具。")}</p>}
+        {features?.visualTools && <details><summary>{ui("观察与解说")}</summary>
+          <p>{ui("明确提出观察条件或要求持续解说后才启动。每 10 秒采样，默认 2 分钟，最多 10 分钟、2 个观察；会产生额外模型费用。")}</p>
+          <button onClick={() => send(ui('请列出当前视觉观察状态。'))}>{ui("查看观察状态")}</button>
+          <button onClick={() => send(ui('停止所有视觉观察和解说。'))}>{ui("停止所有观察")}</button>
+          <p>{ui("关闭或切换来源、断开页面会停止观察。这不是录像、音频监听或安全告警系统。")}</p>
         </details>}
       </article>
-      <article className="conversation panel"><h2>对话</h2>
+      <article className="conversation panel"><h2>{ui("对话")}</h2>
         <div className="messages" role="log" aria-live="polite">
-          {!messages.length && <div className="empty"><p>可以试着说：</p><p>“看看当前画面里有什么。”</p>{features?.visualTools && <><p>“这个进度条完成时提醒我，观察两分钟。”</p><p>“接下来一分钟，讲解画面中有意义的变化。”</p></>}</div>}
+          {!messages.length && <div className="empty"><p>{ui("可以试着说：")}</p><p>{ui("“看看当前画面里有什么。”")}</p>{features?.visualTools && <><p>{ui("“这个进度条完成时提醒我，观察两分钟。”")}</p><p>{ui("“接下来一分钟，讲解画面中有意义的变化。”")}</p></>}</div>}
           {messages.map(message => <div key={message.key} className={`message ${message.role}`}>
-            <small>{message.role === 'user' ? '你' : 'X-Omni'}</small><p>{message.text}</p></div>)}
+            <small>{message.role === 'user' ? ui('你') : 'X-Omni'}</small><p>{message.text}</p></div>)}
         </div>
         <form onSubmit={event => { event.preventDefault(); send(draft) }}>
-          <input aria-label="消息" disabled={!features?.textInput} placeholder={features?.textInput ? '输入问题，或开启麦克风交流…' : '当前接口请使用麦克风交流'} value={draft} onChange={event => setDraft(event.target.value)} />
-          <button type="submit" disabled={!features?.textInput}>发送</button>
+          <input aria-label={ui("消息")} disabled={!features?.textInput} placeholder={features?.textInput ? ui('输入问题，或开启麦克风交流…') : ui('当前接口请使用麦克风交流')} value={draft} onChange={event => setDraft(event.target.value)} />
+          <button type="submit" disabled={!features?.textInput}>{ui("发送")}</button>
         </form>
       </article>
     </section>
     {(error || voice.error) && <div role="alert" className="error">{error || voice.error}</div>}
-    <footer>只采集明确选择的来源 · 示例不保存截图 · 后台 Agent 可选 · 基于 Gateway Client Protocol</footer>
+    <footer>{ui("只采集明确选择的来源 · 示例不保存截图 · 后台 Agent 可选 · 基于 Gateway Client Protocol")}</footer>
   </main>
 }

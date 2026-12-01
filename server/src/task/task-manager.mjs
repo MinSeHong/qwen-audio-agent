@@ -60,11 +60,11 @@ export class TaskManager {
     maxConcurrent = 1,
     maxConcurrentPerOwner = 1,
     systemMaxConcurrent = 2,
-    // 终态任务保留 3 天而非 24 小时：语音场景里「周五派的活周一问」很常见，
-    // 24 小时会让隔天的查询就拿不到状态，用户只能重新派一次。
+    // 종단 상태 작업은 24 시간이 아닌 3 일을 유지합니다: 음성 시나리오에서 '금요일에 배정된 작업을 월요일에 문의하는 경우'가 매우 흔하기 때문입니다.
+    // 24 시간 동안 상태 조회가 불가능해지므로 사용자는 다시 할당해야 합니다.
     //
-    // 数量上限（maxTerminalTasksPerOwner）保持不变：prune() 按 createdAt 降序
-    // 保留最新的那一批，所以放宽时间窗不会让内存无界增长 —— 上限仍然是硬顶。
+    // 최대 개수 제한(maxTerminalTasksPerOwner)은 그대로 유지됩니다: prune()은 createdAt을 기준으로 내림차순으로 최신 항목들을
+    // 필터링하므로 시간 창을 넓혀도 메모리가 무한히 증가하지 않습니다 — 여전히 최대값이 상수로 고정되어 있습니다.
     terminalTtlMs = 259_200_000,
     pendingNotificationTtlMs = 604_800_000,
     notificationClaimTtlMs = 60_000,

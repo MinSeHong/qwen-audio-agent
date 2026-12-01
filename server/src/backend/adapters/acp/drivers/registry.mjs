@@ -23,7 +23,7 @@ const CAPABILITY_FLAGS = [
 function validateBackendDriver(driver) {
   const definition = backendDefinition(driver?.id)
   if (!definition) throw new Error(`后台 Driver 未在目录注册：${driver?.id}`)
-  // skills 声明是接入协议的一部分，注册时强制校验。
+  // `skills` 선언은 접속 프로토콜의 일부로, 등록 시 강제 검증됩니다.
   validateBackendSkillsSpec(definition)
   if (driver.label !== definition.label) {
     throw new Error(`后台 Driver 标签不一致：${driver.id}`)

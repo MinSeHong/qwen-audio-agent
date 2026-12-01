@@ -56,7 +56,7 @@ test('summarises a document into a title, a gist and section anchors', async () 
     const updated = await kit.summariser.maybeRun({ ownerId: OWNER, id: kit.entry.id })
     assert.equal(updated.title, '信用卡业务手册')
     assert.equal(updated.gist, '覆盖开卡与年费两类流程')
-    // 章节标题是日后写进 objective 的锚点，必须留住
+    // 챕터 제목은 나중에 objective에 기록할 앵커 포인트이므로 반드시 유지해야 합니다.
     assert.deepEqual(updated.sections, ['开卡与激活', '年费规则'])
     assert.equal(updated.summarised, true)
   } finally {
@@ -92,7 +92,7 @@ test('swallows a malformed model reply and leaves the document usable', async ()
   const kit = harness({ reply: '这不是 JSON' })
   try {
     assert.equal(await kit.summariser.maybeRun({ ownerId: OWNER, id: kit.entry.id }), null)
-    // 摘要失败不影响资料本身：原文仍然可由知识 Provider 检索
+    // 요약 실패는 자료 자체에는 영향을 미치지 않습니다: 원문은 여전히 지식 제공자에서 검색할 수 있습니다.
     const entry = kit.library.get(OWNER, kit.entry.id)
     assert.equal(entry.summarised, false)
     assert.ok(entry.path)
@@ -129,8 +129,8 @@ test('refuses a summary that leaked a credential', async () => {
     reply: '{"title":"配置说明","gist":"示例 api_key 是 sk-abcdefgh12345678","sections":[]}',
   })
   try {
-    // 资料本体不过敏感闸门（手册里写「重置密码流程」是正常的），
-    // 但摘要是模型产出的自由文本，可能把示例凭据抄进来
+    // 자본의 본체는 민감 게이트웨이(매뉴얼에 '비밀번호 재설정 프로세스'로 적혀 있음)를 통과하지 않지만, 요약은 모델이 생성한 자유 텍스트이므로 예시 인증 정보를
+    // 그대로 복사해 넣을 수 있습니다.
     assert.equal(await kit.summariser.maybeRun({ ownerId: OWNER, id: kit.entry.id }), null)
     assert.equal(kit.library.get(OWNER, kit.entry.id).summarised, false)
     assert.ok(kit.audit.some(item => item.reason === 'sensitive_summary'))

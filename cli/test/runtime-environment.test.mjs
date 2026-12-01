@@ -217,7 +217,7 @@ test('keeps managed backend data outside the installation directory', () => {
     generateSecret: false,
   })
 
-  // 所有后台默认共享同一个托管 workspace，均在安装目录之外。
+  // 모든 백엔드는 기본적으로 동일한 관리 workspace를 공유하며, 모두 설치 디렉토리 외부에 위치합니다.
   assert.equal(
     result.sharedWorkspace,
     resolve(result.dataDirectory, 'workspace'),
@@ -377,7 +377,7 @@ test('separates configuration, shared data and instance state', () => {
   assert.equal(result.frontendNotesPath, resolve(dataDir, 'frontend-notes.json'))
   assert.equal(result.sharedWorkspace, resolve(dataDir, 'workspace'))
   assert.equal(result.identityPath, resolve(result.configDirectory, 'identity.env'))
-  // 运行时状态留在各形态自己的目录，双实例互不干扰。
+  // 각 실행 방식의 런타임 상태를 별도 디렉터리에 보관해 두 인스턴스가 서로 간섭하지 않게 한다.
   assert.equal(result.taskStatePath, resolve(runtimeDir, 'tasks.json'))
   assert.equal(
     result.openClawStateDirectory,

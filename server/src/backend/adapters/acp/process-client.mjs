@@ -214,8 +214,8 @@ export class AcpProcessClient {
     this.stderr = ''
     await this.prepare?.()
     const isWindows = this.platform === 'win32'
-    // .exe 不经 cmd.exe；.cmd/.bat 以及无扩展名的 Windows 命令必须走 cmd.exe，
-    // 否则 Node 无法启动批处理，PATHEXT 解析也会失败。
+    // `.exe` 파일은 `cmd.exe`를 거치지 않아도 되지만, `.cmd`, `.bat` 확장자를 가진 파일과 확장자가 없는 Windows 명령어는 반드시
+    // `cmd.exe`를 거쳐야 합니다. 그렇지 않으면 Node가 배치 파일을 시작할 수 없으며, `PATHEXT` 파싱도 실패합니다.
     const commandExt = isWindows ? extname(String(this.command)).toLowerCase() : ''
     const useCmd = isWindows && commandExt !== '.exe'
     let spawnCommand = this.command
@@ -229,9 +229,9 @@ export class AcpProcessClient {
       windowsHide: true,
     }
     if (useCmd) {
-      // shell:true 只按空格拼接。C:\R&D\agent.cmd 或参数 a&b 即使没有空格
-      // 也会被 cmd.exe 拆成多条命令。这里与 runtime launcher 一样显式
-      // 调用 cmd.exe /d /s /c，并按 Windows 规则引用每个参数。
+      // `shell: true`는 공백으로만 연결된 명령을 실행합니다. `C:\R&D\agent.cmd` 또는 매개변수 `a&b`와 같이 공백이 없더라도
+      // `cmd.exe`가 이를 여러 개의 명령으로 분해하여 실행할 수 있습니다. 이 경우 `runtime launcher`와 동일하게 명시적으로 `cmd.exe /d
+      // /s /c`를 호출하고, 각 매개변수를 Windows 규칙에 따라 인용합니다.
       const commandLine = [
         quoteCmdCommand(this.command),
         ...this.args.map(quoteCmdArgument),
@@ -493,9 +493,8 @@ export class AcpProcessClient {
   rememberSession(sessionId, details = {}) {
     const id = String(sessionId || '')
     if (!id) return null
-    // 原地合并，保持对象身份稳定：adapter 会在同一引用上维护运行时路由字段
-    // （onEvent/ownerId/coordinationRunId 等）。若每次 resume 都替换对象，
-    // 权限请求会拿到旧闭包快照，被路由到已完成的旧任务上。
+    // 같은 객체에 병합해 참조를 유지한다. adapter는 그 참조에 onEvent, ownerId, coordinationRunId 같은 런타임 라우팅 필드를
+    // 관리한다. resume할 때마다 객체를 교체하면 권한 요청이 이전 클로저의 스냅샷을 받아 이미 끝난 작업으로 라우팅된다.
     const session = this.sessions.get(id) || {}
     Object.assign(session, details, {
       sessionId: id,

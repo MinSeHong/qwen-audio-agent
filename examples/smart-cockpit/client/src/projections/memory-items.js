@@ -1,6 +1,7 @@
+import { ui } from "../../i18n.mjs"
 const SCOPE_LABELS = Object.freeze({
-  user: '交互偏好',
-  memory: '长期记忆',
+  user: ui('交互偏好'),
+  memory: ui('长期记忆'),
 })
 
 const TRUNCATED_SUFFIX = '\n\n<!-- 内容过长，已截断；精确编辑前请缩小文档 -->'
@@ -41,7 +42,7 @@ export function memoryDeletionChange(documents, item) {
   const document = documents.find(candidate => candidate.scope === item?.scope)
   if (!document?.editable || !item?.revision || document.revision !== item.revision
     || !SCOPE_LABELS[document.scope]) {
-    throw Object.assign(new Error('记忆已更新，请刷新后重新选择删除。'), { stale: true })
+    throw Object.assign(new Error(ui('记忆已更新，请刷新后重新选择删除。')), { stale: true })
   }
   const snapshot = sourceContent(document)
   const truncated = snapshot.endsWith(TRUNCATED_SUFFIX)
@@ -51,10 +52,10 @@ export function memoryDeletionChange(documents, item) {
   const target = lines[index]
   if (!Number.isInteger(index) || !target?.visible || target.raw !== item.oldText
     || /^#{1,6}\s/u.test(target.visible)) {
-    throw Object.assign(new Error('记忆条目已变化，请刷新后重新选择删除。'), { stale: true })
+    throw Object.assign(new Error(ui('记忆条目已变化，请刷新后重新选择删除。')), { stale: true })
   }
   if (truncated && index === lines.length - 1) {
-    throw new Error('这条记忆未完整加载，请在记忆文档中编辑后刷新。')
+    throw new Error(ui('这条记忆未完整加载，请在记忆文档中编辑后刷新。'))
   }
   const chunks = lines.map((line, position) => line.raw + (position < lines.length - 1 ? '\n' : ''))
   const replacement = target.retained
@@ -66,7 +67,7 @@ export function memoryDeletionChange(documents, item) {
     while (start > 0 && lines[start].startsInComment) start -= 1
     while (end < lines.length && lines[end - 1].endsInComment) end += 1
     if (truncated && end === lines.length && lines[end - 1].endsInComment) {
-      throw new Error('这条记忆的注释未完整加载，请在记忆文档中编辑后刷新。')
+      throw new Error(ui('这条记忆的注释未完整加载，请在记忆文档中编辑后刷新。'))
     }
     const oldText = chunks.slice(start, end).join('')
     if (content.indexOf(oldText) === content.lastIndexOf(oldText)) {

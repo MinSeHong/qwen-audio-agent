@@ -1,19 +1,16 @@
-// 内置资料存储 —— 用户给的 policy / 手册 / 教材落盘 + 一份带摘要的清单。
+// 내장 자료 저장소 — 사용자가 제공한 정책/수칙/교재를 디스크에 저장하고, 요약이 포함된 목록을 함께 관리합니다.
 //
-// 它只负责本地文件与索引，不知道 Realtime、KnowledgeProvider 或后台 Session。
-// LocalKnowledgeProvider 在应用层组合它，并直接读取 Markdown 片段完成基础检索。
-// 资料与索引属于共享用户数据；目录由宿主注入，不依赖后台工作区布局。
+// 로컬 파일과 인덱스만 담당하며, Realtime, KnowledgeProvider 또는 백그라운드 세션은 모릅니다. LocalKnowledgeProvider는
+// 애플리케이션 레이어에서 이를 조합하여 Markdown 단편을 직접 읽어서 기본 검색을 수행합니다. 자료와 인덱스는 공유 사용자 데이터이며, 디렉토리는 호스트가
+// 주입하므로 백그라운드 워크스페이스 레이아웃에 의존하지 않습니다.
 //
-// ★ 资料不进 MEMORY.md。
-// 这是「knowledge ≠ memory」那条界线：手册是外部的、静态的、多用户共享的知识；
-// memory 是这个用户的、会演化的个人事实。混进去有两个后果 —— MEMORY.md 的
-// 8000 字符预算被一份手册吃光；consolidation 会去「整理」手册内容，而那是会
-// 重写和删除的操作，用在规章上是灾难。
+// ★ 자료는 MEMORY.md에 포함되지 않습니다. 이는 '지식 ≠ 기억'이라는 경계입니다: 매뉴얼은 외부의, 정적인, 다수 사용자가 공유하는 지식이며,
+// memory는 이 사용자의 진화하는 개인 사실입니다. 이를 혼동시키면 두 가지 결과가 발생합니다 — MEMORY.md의
+// 8000 자의 예산이 한 권의 매뉴얼로 다 소진되었다. 통합 작업은 매뉴얼 내용을 '정리'하는 것이지만, 이는 재작성과 삭제를 수반하므로 규칙에 적용하면 재앙이다.
 //
-// ★ 不过敏感内容闸门。
-// 记忆侧那道闸门会把「密码」「验证码」判为敏感，但手册里出现这些词是正常的
-// （「重置密码流程」「验证码有效期」）。资料是用户主动导入的文档，不是从对话里
-// 推断出来的，用记忆侧的标准会大面积误伤。摘要（LLM 产出）仍然要过闸门。
+// ★ 민감 정보 게이트 통과. 기억 측면의 게이트는 '비밀번호', '인증 코드'를 민감 정보로 판정하지만, 매뉴얼에 이러한 단어가 등장하는 것은 정상적인 현상입니다
+// ('비밀번호 재설정 프로세스', '인증 코드 유효 기간'). 자료는 사용자가 능동적으로 도입한 문서이므로 대화에서 추론된 결과가 아니며, 기억 측면의 기준을
+// 적용하면 광범위한 오검출이 발생합니다. 요약 (LLM 생성)은 여전히 게이트 통과가 필요합니다.
 
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -38,22 +35,21 @@ const MAX_GIST_CHARS = 80
 const MAX_SECTIONS = 12
 const MAX_SECTION_CHARS = 24
 
-// 本地存储只直接接收文本。PDF / Word 这类文件必须先由上层转换成 Markdown。
+// 로컬 스토리는 텍스트만 직접 받습니다. PDF/Word 같은 파일은 먼저 상위 계층에서 Markdown으로 변환해야 합니다.
 const TEXT_EXTENSIONS = new Set([
   '.md', '.markdown', '.txt', '.text',
   '.json', '.yaml', '.yml', '.csv', '.tsv',
   '.html', '.htm', '.xml', '.rst', '.org',
 ])
 
-// 基础 Provider 可以提取文字的复杂文档格式。刻意不含图片与音视频：那是另一类
-// 多模态理解任务，不应该含糊地当作保真文字提取。
+// 기본 제공자는 복잡한 문서 형식에서 텍스트를 추출할 수 있습니다. 이미지와 오디오/비디오는 의도적으로 포함하지 않습니다: 이는 별도의 다중 모달 이해 작업으로,
+// 충실한 텍스트 추출로 오인해서는 안 됩니다.
 const CONVERTIBLE_EXTENSIONS = new Set([
   '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.odt', '.rtf', '.epub',
 ])
 
-// WebUI 资料库入口是粘贴本机路径。资源管理器「复制文件地址」会带上引号，
-// 浏览器会给出 file:// URL。必须在 resolve / extname 之前还原，否则引号会
-// 变成相对路径的一部分，扩展名也会对不上。
+// WebUI 자료실 진입은 로컬 경로 붙여넣기입니다. 파일 탐색기의 '파일 주소 복사'는 따옴표가 포함되며, 브라우저는 file:// URL을 생성합니다.
+// resolve / extname 이전에 복원해야 하므로, 그렇지 않으면 따옴표가 상대경로의 일부로 변하고 확장자 매칭이 안 됩니다.
 export function normalizeSourcePath(value) {
   let raw = String(value || '').trim()
   const quoted = raw.match(/^(?:"([\s\S]*)"|'([\s\S]*)')$/)
@@ -68,9 +64,7 @@ export function normalizeSourcePath(value) {
   return raw
 }
 
-// text        → 直接收
-// convertible → 上层先转成文本，再收转换产物
-// unsupported → 明确拒收
+// text → 직접 변환 가능한 형식을 받음 → 상층부에서 먼저 텍스트로 변환한 후 변환 결과를 받음 unsupported → 명시적으로 거부
 export function classifySource(sourcePath) {
   const extension = extname(normalizeSourcePath(sourcePath)).toLowerCase()
   if (TEXT_EXTENSIONS.has(extension)) return 'text'
@@ -91,8 +85,8 @@ function text(value, maxChars) {
     .join('')
 }
 
-// 保留中文与字母数字，去掉路径分隔符与控制字符。刻意不做音译或哈希化 ——
-// 这个名字会出现在给后端的路径里，可读性直接决定 objective 写出来是否自然。
+// 중국어와 알파벳 숫자는 유지하고, 경로 구분자 및 제어 문자는 제거합니다. 음역이나 해시화는 의도적으로 하지 않습니다 — 이 이름은 백엔드 경로에 직접 사용되므로
+// 가독성이 objective가 자연스러운지 결정합니다.
 function safeFilename(name) {
   const cleaned = String(name || '')
     .replace(/[\u0000-\u001f\u007f]/g, '')
@@ -117,7 +111,7 @@ function sourceKey(value) {
 
 export class KnowledgeLibrary {
   constructor({
-    // 资料本体落这里，必须是后端读得到的目录
+    // 자료 본체가 여기에 위치해야 하며, 백엔드가 읽을 수 있는 디렉토리여야 합니다.
     documentDirectory,
     indexPath = null,
     store = null,
@@ -182,8 +176,7 @@ export class KnowledgeLibrary {
       bytes: Number(entry?.bytes) > 0 ? Math.floor(Number(entry.bytes)) : 0,
       importedAt: Number.isFinite(importedAt) && importedAt > 0 ? importedAt : this.now(),
       source: String(entry?.source || '').trim(),
-      // fingerprint 必须一起存回来：重复导入检测靠它，丢了就会在重启后把同一份
-      // 手册再收一遍。
+      // 지문은 반드시 함께 저장해야 합니다: 중복 가져오기 검출에 의존하므로, 누락되면 재시작 후 동일한 매뉴얼을 다시 수집하게 됩니다.
       fingerprint: text(entry?.fingerprint, 64),
       summarised: Boolean(entry?.summarised),
     }
@@ -198,7 +191,7 @@ export class KnowledgeLibrary {
     return this.store.save({ owners })
   }
 
-  // 把一份本地文本收进资料库。同步完成，不调用模型。
+  // 로컬 텍스트를 지식 베이스에 추가합니다. 동기 방식으로 실행되며 모델 호출은 하지 않습니다.
   import(options = {}) {
     return withFileTransaction(this.store?.filePath, () => this.#import(options))
   }
@@ -211,16 +204,15 @@ export class KnowledgeLibrary {
     if (!safeOwnerId) {
       throw new KnowledgeImportError('missing_owner', '缺少归属用户。')
     }
-    // 空输入必须在 resolve 之前拦掉：resolve('') 返回的是进程 cwd，那是个存在的
-    // 目录，会一路走到 statSync 才因为「不是文件」被拒，错误信息变成 not_a_file
-    // —— 用户看到的提示就对不上他实际做错的事。
+    // 빈 입력은 resolve 전에 걸러내야 합니다: resolve('')는 프로세스의 cwd를 반환하는데, 이는 존재하는 디렉토리이므로 statSync에서 '파일이
+    // 아님'으로 거절되어 not_a_file 오류가 발생하고, 사용자에게 보여지는 메시지가 실제 실수와 맞지 않게 됩니다.
     const raw = normalizeSourcePath(sourcePath)
     if (!raw) {
       throw new KnowledgeImportError('invalid_path', '需要一个具体的文件路径。')
     }
     const absolute = resolve(raw)
-    // 用 parse().root 判断而不是比 '/'：Windows 上根是 'C:\\'，写死斜杠在那边
-    // 永不生效。
+    // parse().root을 사용하여 판단하는 것이 '/' 와 비교하는 것보다 낫습니다: Windows에서 루트는 'C:\\' 이므로, 그쪽에 슬래시를 하드코딩하면
+    // 절대 작동하지 않습니다.
     if (absolute === parse(absolute).root) {
       throw new KnowledgeImportError('invalid_path', '需要一个具体的文件路径。')
     }
@@ -264,8 +256,8 @@ export class KnowledgeLibrary {
       .digest('hex')
     const originKey = sourceKey(origin)
     const absoluteKey = sourceKey(absolute)
-    // 同一份文件重复导入就覆盖，不追加 —— 用户更新了手册再导一次是常见操作。
-    // 复杂文档转换后落盘的是 Markdown，identity 仍按用户原来的 PDF / Word 路径认。
+    // 동일한 파일을 중복으로 가져오면 덮어쓰고 추가하지 않습니다. 사용자가 매뉴얼을 업데이트하고 다시 가져오는 것은 일반적인 작업입니다. 복잡한 문서 변환 후 디스크에
+    // 저장되는 것은 Markdown 이며, identity는 여전히 사용자의 원래 PDF/Word 경로를 따릅니다.
     const existing = entries.find(entry => entry.fingerprint === fingerprint)
       || entries.find(entry => sourceKey(entry.source) === originKey)
       || (absoluteKey !== originKey
@@ -300,7 +292,7 @@ export class KnowledgeLibrary {
       importedAt: this.now(),
       source: origin,
       fingerprint,
-      // 内容变了就要重新摘要
+      // 내용이 변경되면 다시 요약해야 합니다.
       summarised: Boolean(existing?.summarised && existing.fingerprint === fingerprint),
     }
     const next = entries.filter(item => item.id !== entry.id)
@@ -352,11 +344,11 @@ export class KnowledgeLibrary {
     return candidate
   }
 
-  // 为一份待转换的文件分配转换产物的落点。文件名保持可读；防冲突规则与普通
-  // 导入一致，避免两次转换互相覆盖。
+  // 변환할 파일에 변환 결과의 저장 위치를 할당합니다. 파일명은 가독성을 유지하며, 충돌 방지는 일반 import 규칙과 동일하게 적용되어 두 번의 변환이 서로
+  // 덮어쓰는 것을 방지합니다.
   //
-  // 注意这里只是「取一个名字」，不占位、不建文件 —— 转换可能失败，留一个空
-  // 文件在资料目录里比什么都没有更糟。真正的收录发生在转换成功之后。
+  // 여기서는 단순히 '이름을 하나 가져오자'는 것일 뿐, 자리 잡거나 파일을 생성하지 않습니다. 변환이 실패할 수 있으므로, 자료 디렉토리에 아무것도 없는 것보다 빈
+  // 파일 하나를 남겨두는 것이 더 낫습니다. 실제 등록은 변환 성공 후 발생합니다.
   conversionTarget({ ownerId, sourcePath } = {}) {
     if (!this.configured()) {
       throw new KnowledgeImportError('library_unavailable', '资料库未配置存放目录。')
@@ -410,7 +402,7 @@ export class KnowledgeLibrary {
     return this.list(ownerId).filter(entry => !entry.summarised)
   }
 
-  // 移除时连文件一起删：这是用户显式要求的删除，不是容量回收。
+  // 파일과 함께 삭제: 이는 사용자가 명시적으로 요청한 삭제이므로, 용량 회수가 아님.
   remove(options = {}) {
     return withFileTransaction(this.store?.filePath, () => this.#remove(options))
   }
@@ -425,17 +417,17 @@ export class KnowledgeLibrary {
     try {
       rmSync(entry.path, { force: true })
     } catch {
-      // 文件删不掉不该阻止索引移除：清单里看不见就是用户要的效果。
+      // 파일을 삭제할 수 없으면 인덱스 제거를 막지 않아야 합니다: 목록에 표시되지 않는 것이 사용자의 의도입니다.
     }
     this.save()
     return entry
   }
 
-  // 读一段内容供摘要使用。只读头部：手册的开篇通常就是范围与目录。
+  // 문서 요약 시에는 본문만 읽으면 되며, 문서의 첫 부분(범위와 목차)을 읽는 것으로 충분합니다.
   readHead(entry, maxChars) {
     try {
       const raw = readFileSync(entry.path, 'utf8')
-      // NUL 字节说明这其实是二进制，扩展名骗了我们
+      // NUL 바이트는 실제로 이진 데이터임을 나타냅니다. 확장명이 우리를 속였습니다.
       if (raw.includes('\u0000')) return ''
       return [...raw].slice(0, maxChars).join('')
     } catch {

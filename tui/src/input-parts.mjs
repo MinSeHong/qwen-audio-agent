@@ -107,8 +107,8 @@ function pastedFilePaths(text) {
   return isAbsolute(value) || /^\.\.?[\\/]/.test(value) ? [value, literal] : []
 }
 
-// Windows 不可用共享的 stat 可能返回 UNKNOWN，而不是 ENOENT。
-// 只放行 UNC 查找失败；本地路径、权限及实际读取错误仍须报告。
+// Windows에서 사용할 수 없는 공유를 stat하면 ENOENT 대신 UNKNOWN이 나올 수 있다. UNC 조회 실패만 허용하고, 로컬 경로와 권한 오류 또는
+// 실제 읽기 오류는 보고한다.
 function unavailablePath(error) {
   if (['ENOENT', 'ENOTDIR'].includes(error?.code)) return true
   return process.platform === 'win32'
@@ -117,9 +117,8 @@ function unavailablePath(error) {
     && /^\\\\(?![?.]\\)[^\\]+\\[^\\]+(?:\\|$)/.test(error.path || '')
 }
 
-// Windows 路径以 \ 分隔，C:\docs\(draft)\a.md 或 \\server\share 中的 \( 与 \\
-// 并不是 shell 转义。UNC 路径保留原样；其他路径优先按转义解析（如 cat\ image.png），
-// 该路径不存在时再尝试原样粘贴的文本。
+// Windows 경로의 구분자는 \다. C:\docs\(draft)\a.md의 \(와 \\server\share의 \\는 셸 이스케이프가 아니다. UNC 경로는
+// 그대로 사용한다. 그 밖의 경로는 cat\ image.png처럼 이스케이프를 먼저 해석하고, 실제 경로가 없으면 붙여 넣은 원문으로 다시 시도한다.
 async function filePartFromCandidates(paths, index) {
   let missing
   for (const path of new Set(paths)) {

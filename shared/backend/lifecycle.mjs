@@ -22,8 +22,8 @@ export function backendConfigurationSupport(id, options) {
   return backendOnboardingAdapter(id, options).configuration
 }
 
-// 认证由后台 Agent 自己完成。这里仅描述是否存在可信的官方入口；
-// OpenCode/OpenClaw 使用项目自动百炼配置时不再要求额外登录。
+// 인증은 백엔드 에이전트가 처리한다. 여기서는 신뢰할 수 있는 공식 인증 경로의 유무만 기록한다. 프로젝트의 Bailian 자동 설정을 사용하는 OpenCode와
+// OpenClaw에는 추가 로그인이 필요 없다.
 export function backendAuthenticationSupport(id, {
   env = process.env,
   platform = process.platform,

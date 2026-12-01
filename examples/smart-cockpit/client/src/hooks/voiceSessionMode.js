@@ -1,4 +1,5 @@
-export const COCKPIT_CONNECTION_INTERRUPTED = '对话中控连接中断，正在重连'
+import { ui } from "../../i18n.mjs"
+export const COCKPIT_CONNECTION_INTERRUPTED = ui('对话中控连接中断，正在重连')
 
 export function publishCockpitVoiceIntent(client, muted, publishedMuted = null) {
   if (!client || publishedMuted === muted) return publishedMuted

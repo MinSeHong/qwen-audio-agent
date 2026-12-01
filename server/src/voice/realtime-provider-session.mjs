@@ -135,9 +135,8 @@ export class RealtimeProviderSession {
     this.frontend?.cancel()
   }
 
-  // options 必须一并转发：底层靠 { refreshSession: false } 决定是否重发
-  // session.update。这一层若吞掉第二个参数，调用方的意图会被静默丢弃 ——
-  // 不报错、测试也照样绿，只是前缀缓存白白失效。
+  // options도 전달해야 한다. 하위 계층은 { refreshSession: false }로 session.update 재전송 여부를 결정한다. 두 번째 인자를
+  // 누락하면 오류 없이 테스트도 통과하지만 호출 의도가 사라져 접두사 캐시가 불필요하게 무효화된다.
   updateAgentContext(context, options) {
     return this.frontend?.updateAgentContext(context, options)
   }

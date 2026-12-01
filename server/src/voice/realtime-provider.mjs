@@ -433,10 +433,10 @@ export class RealtimeFrontend {
     })
   }
 
-  // refreshSession 为 false 时只更新 agentContext 缓存，不重发 session.update。
-  // instructions 是 prompt 前缀的一部分，重发等于换前缀，会让整场会话已经建立的
-  // 前缀缓存失效。所以「更新了上下文但不需要本轮就生效」的调用方（例如后台写入
-  // 长期记忆）应当传 false，让新内容在下一次自然的 session.update 时带上去。
+  // refreshSession가 false 일 때는 agentContext 캐시만 갱신하고 session.update를 재발송하지 않습니다. instructions는
+  // 프롬프트 접두사의 일부이므로, 재발송은 접두사를 변경하는 것과 같아 이미 설정된 전체 세션의 접두사 캐시를 무효화하게 됩니다. 따라서 '컨텍스트를 업데이트했으나
+  // 이번 턴에서 즉시 적용할 필요가 없는' 호출자(예: 백그라운드 장기 기억 기록)는 false를 전달하여, 새로운 내용이 다음 자연스러운
+  // session.update에서 함께 반영되도록 해야 합니다.
   updateAgentContext(patch = {}, { refreshSession = true } = {}) {
     this.agentContext = { ...this.agentContext, ...patch }
     if (!refreshSession) return

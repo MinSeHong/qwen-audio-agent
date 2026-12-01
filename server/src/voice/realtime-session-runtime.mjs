@@ -421,9 +421,9 @@ export function createRealtimeSessionRuntime({
       ownerId,
       sessionId,
     }),
-    // 记忆写入只刷新缓存，不重发 session.update：改 instructions 等于改 prompt
-    // 前缀，会让整场会话的前缀缓存失效，而用户刚说过的内容本来就在上下文里，
-    // 不必靠 instructions 再讲一遍。新值在下一个新会话生效。
+    // 메모리 쓰기는 캐시만 새로고침하고 session.update를 재전송하지 않음: instructions를 변경하는 것은 프롬프트 접두어를 바꾸는 것이므로, 전체
+    // 세션의 접두어 캐시를 무효화하게 되는데, 사용자가 방금 말한 내용은 이미 컨텍스트에 있으므로 instructions로 다시 설명할 필요가 없음. 새로운 값은 다음
+    // 새 세션에서부터 효력을 발생함.
     onMemoryChanged: () => {
       realtimeSession.updateAgentContext({
         memories: memoryService?.list(ownerId, { limit: 64 }) || [],
@@ -747,8 +747,7 @@ export function createRealtimeSessionRuntime({
         taskCoordinator.scheduleRetry()
         return
       }
-      // 取消撞上已完成响应的良性竞态:提供方回"无进行中响应",对用户无意义,
-      // 也不应触发失败簿记(此时本就没有响应在跑)。
+      // 이미 완료된 응답과 취소 요청이 동시에 처리될 수 있다. 이때 공급자가 반환하는 ‘진행 중인 응답 없음’은 정상이며, 사용자에게 보여 주거나 실패로 집계하지 않는다.
       const benignCancelRace = providerError === 'no_active_response'
       if (benignCancelRace) return
       if (providerError === 'content_safety') {
@@ -1250,7 +1249,7 @@ export function createRealtimeSessionRuntime({
     } else if (event.type === GatewayClientEvent.SLEEP) {
       requestExplicitSleep('client')
     } else if (event.type === GatewayClientEvent.WAKE) {
-      // 桌面快捷键/托盘唤起恢复可见性和输入；Realtime 连接在休眠期间保持。
+      // 데스크톱 단축키/트레이를 통해 가시성과 입력을 복원합니다. 실시간 연결은 휴면 상태에서도 유지됩니다.
       if (sleeping) wakeFromSleep()
       else sleepController.recordActivity()
     } else if (event.type === GatewayClientEvent.INPUT_SUSPEND_ACK) {

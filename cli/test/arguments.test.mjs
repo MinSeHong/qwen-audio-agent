@@ -64,7 +64,7 @@ test('shows help for subcommands that otherwise require arguments', () => {
     assert.equal(options.help, true, argv.join(' '))
     assert.equal(options.command, argv[0])
   }
-  // 未请求帮助时仍然报告缺少的参数；未知命令即使带 --help 也不隐藏。
+  // 도움이 요청되지 않았음에도 누락된 파라미터가 보고되며, 알려지지 않은 명령어도 --help가 붙어있으면 숨겨지지 않습니다.
   assert.throws(() => parseArguments(['install'], {}), /install 缺少后台名称/)
   assert.throws(() => parseArguments(['unknown', '--help'], {}), /未知命令/)
 })
@@ -462,7 +462,7 @@ test('parses config show and exact realtime model set commands', () => {
 })
 
 test('reports origin validation errors without stray leading whitespace', () => {
-  // 「 Gateway URL只支持…」的历史缺陷：label 为适配「无效的${label}」带了前导空格。
+  // 「Gateway URL만 지원…」의 역사적 결함: label이 「유효하지 않은 ${label}」에 대응하기 위해 리드 스페이스를 포함했습니다.
   assert.throws(
     () => parseArguments(['gateway', 'run', '--url', 'ftp://example.test'], {}),
     /^Error: Gateway URL只支持 http 或 https$/,

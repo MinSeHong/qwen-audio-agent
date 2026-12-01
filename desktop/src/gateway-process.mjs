@@ -11,8 +11,8 @@ import {
 
 import { mergeRealtimeEnvironment } from '../../shared/realtime-provider-definitions.mjs'
 
-// Gateway 子进程托管器随包发布（宿主与桌面版共用同一份实现，防漂移）；
-// 本文件只保留桌面特有的环境构建与兼容性检查。
+// 게이트웨이 자식 프로세스 관리자는 패키지로 배포해 호스트와 데스크톱 앱이 함께 사용한다.
+// 여기서는 데스크톱 환경 구성과 호환성 검사만 처리한다.
 export {
   DEFAULT_GATEWAY_ENTRY,
   GATEWAY_READY_MESSAGE,
@@ -27,10 +27,9 @@ function uniquePath(entries, separator = ':') {
   return [...new Set(entries.filter(Boolean))].join(separator)
 }
 
-// Gateway 子进程的 PATH 直接继承主进程：主进程入口的 expandProcessPath
-// 已把登录 shell 的 PATH（含磁盘缓存，零阻塞）合入 process.env，这里只
-// 叠加常见安装目录兜底。不要再在这里同步调用登录 shell——主进程事件
-// 循环会被阻塞数秒，直接拖慢桌面启动。
+// 자식 프로세스는 주 프로세스에서 PATH를 상속한다.
+// expandProcessPath가 로그인 셸의 PATH를 디스크 캐시에서 읽어 process.env에 합치므로 여기서는 일반 설치 경로만 추가한다.
+// 로그인 셸을 동기로 호출하면 주 프로세스가 수 초간 멈춘다.
 export function desktopExecutablePath({
   env = process.env,
   platform = process.platform,

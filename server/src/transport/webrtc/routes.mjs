@@ -56,6 +56,7 @@ export function registerWebRtcIngress(app, { options, getGateway, providerRegist
   })
   app.get('/api/realtime/webrtc/example', (_req, res) => res.sendFile(fileURLToPath(new URL('index.html', EXAMPLE))))
   app.get('/api/realtime/webrtc/example.mjs', (_req, res) => res.sendFile(fileURLToPath(new URL('client.mjs', EXAMPLE))))
+  app.get('/api/realtime/webrtc/example-i18n.mjs', (_req, res) => res.sendFile(fileURLToPath(new URL('../browser-i18n.mjs', EXAMPLE))))
   app.get('/api/realtime/webrtc/example.css', (_req, res) => res.sendFile(fileURLToPath(new URL('styles.css', EXAMPLE))))
   for (const name of ['webrtc-browser.mjs', 'webrtc-message.mjs']) {
     app.get(`/api/realtime/webrtc/${name}`, (_req, res) => res.sendFile(fileURLToPath(new URL(`../../../../shared/gateway/${name}`, import.meta.url))))

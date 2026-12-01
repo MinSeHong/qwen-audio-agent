@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { useState } from 'react'
 import { avatarVisualState, avatarStatusDot } from './avatar-status.js'
 import './avatar-hero.css'
@@ -47,11 +48,11 @@ export default function AvatarHero({ avatar, personaId, rendererId = 'dhav', ref
           className="avatar-video"
           data-testid="avatar-canvas"
           data-active={showVideo && rendererId === 'dhav' ? 'true' : 'false'}
-          aria-label="数字人画面"
+          aria-label={ui("数字人画面")}
         />
         {rendererId === 'vidu' && referenceImage && failedImage !== referenceImage && (
           <img className="avatar-reference" data-testid="avatar-reference" src={referenceImage}
-            alt="数字人参考图片" data-active={showReference ? 'true' : 'false'}
+            alt={ui("数字人参考图片")} data-active={showReference ? 'true' : 'false'}
             onError={() => setFailedImage(referenceImage)} />
         )}
         <video
@@ -66,10 +67,10 @@ export default function AvatarHero({ avatar, personaId, rendererId = 'dhav', ref
             <span className={`orb ${dot}`} />
             <p>
               {visual === 'audio_only'
-                ? '头像不可用，已降级为纯音频'
+                ? ui('头像不可用，已降级为纯音频')
                 : ready
-                  ? '说话或输入文字开始'
-                  : state === 'connecting' ? '正在连接数字人…' : '点击「连接数字人」开始'}
+                  ? ui('说话或输入文字开始')
+                  : state === 'connecting' ? ui('正在连接数字人…') : ui('点击「连接数字人」开始')}
             </p>
           </div>
         )}
@@ -79,8 +80,8 @@ export default function AvatarHero({ avatar, personaId, rendererId = 'dhav', ref
 
       {error && (
         <div className="avatar-error" role="status" data-testid="avatar-error">
-          <span>{error}</span>
-          <button type="button" className="link" onClick={clearError}>收起</button>
+          <span>{ui(error)}</span>
+          <button type="button" className="link" onClick={clearError}>{ui("收起")}</button>
         </div>
       )}
 
@@ -89,7 +90,7 @@ export default function AvatarHero({ avatar, personaId, rendererId = 'dhav', ref
           className="avatar-input"
           value={draft}
           data-testid="avatar-input"
-          placeholder="输入文字，回车发送"
+          placeholder={ui("输入文字，回车发送")}
           onChange={event => setDraft(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -104,7 +105,7 @@ export default function AvatarHero({ avatar, personaId, rendererId = 'dhav', ref
           data-testid="avatar-send"
           disabled={!ready || !draft.trim()}
         >
-          发送
+          {ui("发送")}
         </button>      </form>
     </div>
   )

@@ -253,13 +253,13 @@ window.addEventListener('keydown', event => {
   void restoreWakeShortcutRegistration()
 }, true)
 
-// 更新状态由主进程推送（onUpdaterStatus）与打开时拉取（loadUpdaterStatus）
-// 共同驱动；下载完成前按钮禁用，完成后变为“重启更新”。
+// 창을 열 때 loadUpdaterStatus로 조회하고 이후에는 onUpdaterStatus로 갱신한다.
+// 다운로드 중에는 버튼을 잠그고 완료되면 재시작 버튼으로 바꾼다.
 function renderUpdater(status) {
   if (!status) return
   updaterState = status
-  updaterStatus.textContent = localizeUpdaterStatus(status)
-  updaterStatus.title = status.phase === 'error' ? status.message : ''
+  updaterStatus.textContent = updaterStatusText(status, t)
+  updaterStatus.title = status.phase === 'error' ? t(status.message) : ''
   const button = updaterButtonState(status)
   checkUpdates.textContent = t(button.label)
   checkUpdates.disabled = button.disabled
@@ -302,22 +302,6 @@ function friendlyError(error, fallback) {
   return localizeDesktopError(text, t)
 }
 
-function localizeUpdaterStatus(status) {
-  if (effectiveDesktopLanguage(desktopLanguage?.value, navigator.language) !== 'en') {
-    return updaterStatusText(status)
-  }
-  const version = status?.currentVersion || ''
-  if (status?.phase === 'checking') return `${version} · Checking for updates…`
-  if (status?.phase === 'downloading') {
-    const percent = status.percent > 0 ? ` ${status.percent}%` : ''
-    return `Version ${status.updateVersion} found, downloading${percent}…`
-  }
-  if (status?.phase === 'downloaded') return `Version ${status.updateVersion} is ready`
-  if (status?.phase === 'current') return `${version} · Up to date`
-  if (status?.phase === 'error') return `${version} · ${status.message || 'Update check failed'}`
-  return version
-}
-
 function truncate(text, max = 80) {
   const value = String(text || '').trim()
   return value.length > max ? `${value.slice(0, max)}…` : value
@@ -357,9 +341,8 @@ function renderBackendConnection() {
   }
 }
 
-// 按本机检测结果重建后台 Agent 列表：每行 = 单选钮 + 名称 + 状态徽标
-// + 安装按钮（仅“不可用且支持一键安装”时显示）；当前生效的值即使
-// 不可用也保留可选，避免列表丢值。
+// 탐지 결과로 각 백엔드의 선택 버튼, 이름, 상태를 표시한다.
+// 사용할 수 없는 항목은 지원 시 설치 버튼을 제공하며 현재 선택값은 계속 목록에 둔다.
 function renderBackendOptions(currentValue) {
   const states = backendOptionStates(backendReport)
   const requestedValue = currentValue
@@ -385,7 +368,7 @@ function renderBackendOptions(currentValue) {
   })
   backendPickerName.textContent = selectedState?.id === 'none'
     ? t('无后台 Agent')
-    : selectedState?.label || backendLabel(selected)
+    : t(selectedState?.label || backendLabel(selected))
   backendPickerName.title = backendPickerName.textContent
   backendPickerStatus.textContent = selectedState?.id === 'none'
     ? ''
@@ -402,7 +385,7 @@ function renderBackendOptions(currentValue) {
   const visibleStates = states.filter(state => {
     if (!query) return true
     return [state.label, state.id, state.statusLabel, state.reason]
-      .some(value => String(value || '').toLocaleLowerCase().includes(query))
+      .some(value => t(value).toLocaleLowerCase().includes(query))
   })
   const standalone = visibleStates.filter(state => state.id === 'none')
   const installed = visibleStates.filter(state => state.id !== 'none' && state.ready)
@@ -427,7 +410,7 @@ function renderBackendOptions(currentValue) {
       'unavailable',
       !state.ready && state.id !== 'none',
     )
-    if (state.title) row.title = state.title
+    if (state.title) row.title = localizeDesktopError(state.title, t)
 
     const input = document.createElement('input')
     input.type = 'radio'
@@ -439,8 +422,8 @@ function renderBackendOptions(currentValue) {
 
     const name = document.createElement('span')
     name.className = 'backend-name'
-    name.textContent = state.label
-    name.title = state.label
+    name.textContent = t(state.label)
+    name.title = name.textContent
     row.append(name)
 
     const runtimeReady = backendRuntimeReady(state, {
@@ -504,15 +487,15 @@ function renderBackendOptions(currentValue) {
   renderBackendConnection()
 }
 
-// npm 缺失时的引导：错误文案 + 指定路径入口 + Node.js 下载链接。
+// npm을 찾지 못한 경우 오류와 함께 경로 지정 버튼과 Node.js 다운로드 링크를 표시한다.
 function showNodejsInstallGuidance(text, backendId) {
   showMessage(
-    text || t('未找到 npm，请先安装 Node.js（自带 npm）后重试。'),
+    localizeDesktopError(text, t) || t('未找到 npm，请先安装 Node.js（自带 npm）后重试。'),
     'error',
   )
-  // 记住是哪个后台 Agent 需要安装，路径确认后自动重试
+  // 경로 확인 후 설치를 다시 시도할 수 있도록 백엔드 ID를 보관한다.
   pendingNodePathBackend = backendId || ''
-  // 指定路径入口
+  // 사용자가 Node.js 경로를 지정할 수 있게 한다.
   if (nodePathRow && nodePathRow.hidden) {
     const specifyBtn = document.createElement('button')
     specifyBtn.type = 'button'
@@ -524,7 +507,7 @@ function showNodejsInstallGuidance(text, backendId) {
     })
     message.append(' ', specifyBtn)
   }
-  // 下载链接
+  // Node.js 다운로드 페이지를 연다.
   const link = document.createElement('button')
   link.type = 'button'
   link.className = 'message-link'
@@ -545,11 +528,12 @@ async function installBackendRow(id) {
     const result = await window.qwenAudioAgentDesktop.installBackend(id)
     if (result?.report) backendReport = result.report
     if (!result?.ok) {
-      // 用户在确认框取消属于正常操作，不提示；其余失败行内 + 消息条。
+      // 사용자가 설치를 취소하면 조용히 돌아간다.
+      // 다른 오류는 행과 메시지 영역에 표시한다.
       if (result?.error?.code === 'NPM_MISSING') {
         showNodejsInstallGuidance(result.error.message, id)
       } else if (result?.error?.code !== 'DECLINED') {
-        showMessage(result?.error?.message || t('安装失败'), 'error')
+        showMessage(localizeDesktopError(result?.error?.message, t) || t('安装失败'), 'error')
       }
       return
     }
@@ -571,13 +555,13 @@ async function installBackendRow(id) {
   }
 }
 
-// 安装进度由主进程流式推送：行内只保留最近一行输出（截断显示）。
+// 주 프로세스에서 받은 설치 출력 중 마지막 줄만 행에 표시한다.
 window.qwenAudioAgentDesktop.onBackendInstallProgress(progress => {
   if (!progress || progress.backend !== installingBackend) return
   if (progress.phase === 'start') {
-    installProgressText = progress.title || t('正在安装…')
+    installProgressText = t(progress.title || '正在安装…')
   } else if (progress.phase === 'skip') {
-    installProgressText = `${progress.title || t('步骤')} ${t('已就绪，跳过')}`
+    installProgressText = `${t(progress.title || '步骤')} ${t('已就绪，跳过')}`
   } else if (progress.phase === 'output') {
     const line = String(progress.chunk || '')
       .split('\n')
@@ -586,7 +570,7 @@ window.qwenAudioAgentDesktop.onBackendInstallProgress(progress => {
       .pop()
     if (line) installProgressText = truncate(line, 60)
   } else if (progress.phase === 'done') {
-    installProgressText = `${progress.title || t('步骤')} ${t('完成')}`
+    installProgressText = `${t(progress.title || '步骤')} ${t('完成')}`
   }
   const target = backendList.querySelector(
     '.backend-row.installing .backend-progress',
@@ -647,7 +631,7 @@ backendOwnership.addEventListener('change', () => {
   updateApplyState()
 })
 
-// 安装按钮在 <label> 行内，必须阻止默认行为，避免触发行选中。
+// 설치 버튼이 label 안에 있으므로 행이 선택되지 않도록 기본 동작을 막는다.
 backendList.addEventListener('click', event => {
   const button = event.target.closest('.backend-install')
   if (button && !button.disabled) {
@@ -822,24 +806,23 @@ function renderRuntime() {
     setBackendStatus(t('未配置'), false)
     return
   }
-  const label = runtime.backend.label
-    || backendLabel(runtime.backend.protocol)
+  const label = t(runtime.backend.label || backendLabel(runtime.backend.protocol))
   const state = isLoopbackUrl(runtime.gatewayUrl)
     ? backendOptionStates(backendReport).find(option => option.id === runtime.backend.protocol)
     : null
   const phase = backendRuntimePhase(state, runtime.backend)
   if (phase === 'configuration-required') {
     setBackendStatus(`${label} · ${t('待配置')}`, false)
-    currentBackend.title = state?.configurationHint || ''
+    currentBackend.title = t(state?.configurationHint)
     return
   }
   if (phase === 'starting') {
     setBackendStatus(`${label} · ${t('正在启动…')}`, 'checking')
-    currentBackend.title = String(runtime.backend.error || '')
+    currentBackend.title = localizeDesktopError(runtime.backend.error, t)
     return
   }
   if (phase === 'connection-failed') {
-    const reason = String(runtime.backend.error).trim()
+    const reason = localizeDesktopError(runtime.backend.error, t).trim()
     setBackendStatus(t('{label} 未连接：{reason}', {
       label,
       reason: truncate(reason),
@@ -868,8 +851,7 @@ async function refreshRuntime() {
       && runtime.gatewayConnected
       && (!runtime.backend || runtime.backend.connected)
     ) {
-      // 启动失败已被自动重启等机制恢复，清掉残留的错误提示，
-      // 避免“显示报错”与“实际已连接”并存。
+      // 게이트웨이가 재시작 등으로 복구되면 이전 시작 오류를 지워 실제 연결 상태와 일치시킨다.
       startupError = null
       showMessage(t('Gateway 已自动恢复。'), 'success')
     } else if (
@@ -921,7 +903,7 @@ refreshBackends.addEventListener('click', () => {
 })
 
 function updateRemoveSkinState() {
-  // 只有选中已导入的 sprite 皮肤时才可删除；内置外观不可。
+  // 가져온 스프라이트 스킨을 선택했을 때만 삭제할 수 있다.
   removeSkinButton.disabled = !skins.some(skin => (
     skin.type === 'sprite' && skin.id === orbSkinSelect.value
   ))
@@ -941,12 +923,12 @@ function renderSkinOptions(selected) {
     for (const skin of items) {
       const option = document.createElement('option')
       option.value = skin.id
-      option.textContent = skin.displayName || skin.id
+      option.textContent = skin.type === 'theme' ? t(skin.displayName || skin.id) : skin.displayName || skin.id
       optgroup.append(option)
     }
     orbSkinSelect.append(optgroup)
   }
-  // 皮肤包被手动删除后配置仍可能指向它：保留选项让用户看到现状。
+  // 사용자가 스킨 폴더를 직접 지운 경우에도 현재 설정값을 확인할 수 있도록 누락된 항목을 표시한다.
   if (selected && !skins.some(skin => skin.id === selected)) {
     const missing = document.createElement('option')
     missing.value = selected
@@ -957,25 +939,26 @@ function renderSkinOptions(selected) {
   updateRemoveSkinState()
 }
 
-function render() {
-  gatewayUrl.value = settings.gatewayUrl
-  renderSkinOptions(settings.orbSkin)
-  const hideValue = String(settings.autoHideSeconds ?? 120)
+function renderAutoHide(hideValue) {
   autoHideSeconds.querySelector('[data-custom]')?.remove()
   if (![...autoHideSeconds.options].some(option => option.value === hideValue)) {
     const custom = document.createElement('option')
     custom.value = hideValue
     custom.dataset.custom = 'true'
-    custom.textContent = effectiveDesktopLanguage(desktopLanguage.value, navigator.language) === 'en'
-      ? `Custom · ${hideValue} seconds`
-      : `自定义 · ${hideValue} 秒`
+    custom.textContent = t('自定义 · {seconds} 秒', { seconds: hideValue })
     autoHideSeconds.append(custom)
   }
   autoHideSeconds.value = hideValue
-  wakeShortcut.value = settings.wakeShortcut
-  wakeWordEnabled.checked = settings.wakeWordEnabled || false
+}
+
+function render() {
   desktopLanguage.value = settings.language || 'auto'
   applyLanguage(desktopLanguage.value)
+  gatewayUrl.value = settings.gatewayUrl
+  renderSkinOptions(settings.orbSkin)
+  renderAutoHide(String(settings.autoHideSeconds ?? 120))
+  wakeShortcut.value = settings.wakeShortcut
+  wakeWordEnabled.checked = settings.wakeWordEnabled || false
   recordingWakeShortcut = false
   renderWakeShortcut()
   realtimeForm.load(settings, realtimeModelCatalogs)
@@ -1010,6 +993,7 @@ for (const control of [
     showMessage('')
     if (control === desktopLanguage) {
       applyLanguage(control.value)
+      renderAutoHide(autoHideSeconds.value)
       renderWakeShortcut()
       renderUpdater(updaterState)
       renderBackendOptions(selectedBackend())
@@ -1053,7 +1037,7 @@ removeSkinButton.addEventListener('click', async () => {
   try {
     await window.qwenAudioAgentDesktop.removeSkin(id)
     skins = skins.filter(item => item.id !== id)
-    // 删掉的可能正是当前皮肤：回到内置外观，由用户点应用持久化。
+    // 사용 중인 스킨을 삭제했을 수 있으므로 기본 스킨을 선택하고 적용 시 저장한다.
     renderSkinOptions('fluid')
     showMessage(t('已删除皮肤 {skin}，点击应用后生效。', {
       skin: skin.displayName,
@@ -1066,7 +1050,7 @@ removeSkinButton.addEventListener('click', async () => {
   }
 })
 
-// "确认"按钮：保存自定义 Node.js 路径后立即重检并重试安装
+// 확인을 누르면 Node.js 경로를 저장한 뒤 다시 탐지하고 중단됐던 설치를 재시도한다.
 applyNodePath.addEventListener('click', async () => {
   const path = nodePathInput.value.trim()
   if (!path) {
@@ -1082,7 +1066,7 @@ applyNodePath.addEventListener('click', async () => {
     nodePathRow.hidden = true
     showMessage(t('路径已保存，正在重新检测…'))
     await detectBackendOptions(true)
-    // 自动重试之前失败的安装
+    // 이전에 실패한 설치를 다시 시도한다.
     if (retryId) {
       showMessage(t('正在重新安装 {backend}…', {
         backend: backendLabel(retryId),
@@ -1091,7 +1075,7 @@ applyNodePath.addEventListener('click', async () => {
     }
   } catch (err) {
     showMessage(
-      err?.message || t('保存失败，请重试'),
+      friendlyError(err, t('保存失败，请重试')),
       'error',
     )
   } finally {

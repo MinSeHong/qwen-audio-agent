@@ -1,11 +1,12 @@
+import { ui } from "../../i18n.mjs"
 import PersonaTab from './PersonaTab'
 import SkillTab from './SkillTab'
 import MemoryTab from './MemoryTab'
 
 const TABS = [
-  { id: 'persona', label: '个性化' },
-  { id: 'skills', label: '技能' },
-  { id: 'memory', label: '记忆' },
+  { id: 'persona', label: ui('个性化') },
+  { id: 'skills', label: ui('技能') },
+  { id: 'memory', label: ui('记忆') },
 ]
 
 export default function SettingsPanel({
@@ -18,7 +19,7 @@ export default function SettingsPanel({
 }) {
   return (
     <section className="settings-panel">
-      <nav className="settings-tabs" aria-label="语音设置分类">
+      <nav className="settings-tabs" aria-label={ui("语音设置分类")}>
         {TABS.map(t => (
           <button
             key={t.id}

@@ -1,11 +1,9 @@
-// 后台 Agent 一键安装的单一事实源：安装规格（INSTALL_SPECS）、
-// 安装能力查询（installSupport）与执行器（installBackend）。
-// CLI（qwenaudio install）与桌面版（设置页"安装"按钮）共用同一份逻辑；
-//  spawn / 确认 / 进度回调全部注入，保证纯数据可测。
+// 백엔드 에이전트 자동 설치에 필요한 설치 사양(INSTALL_SPECS), 지원 여부 조회(installSupport), 실행기(installBackend)를
+// 한곳에서 관리한다. CLI의 qwenaudio install과 데스크톱 설정 창의 설치 버튼이 같은 로직을 사용한다.
+//  데이터만으로 테스트할 수 있도록 spawn, 확인, 진행 상황 콜백을 모두 주입한다.
 //
-// 版本策略：缺失组件默认安装官方 latest；已有组件不重装或降级。
-// 可通过各 packageEnv 环境变量覆盖。npm 上的 kimi-code / codebuddy /
-// hermes-agent 等同名包均为第三方或占位包，严禁写入规格。
+// 누락된 구성 요소에는 기본적으로 공식 latest 버전을 설치한다. 기존 구성 요소는 재설치하거나 다운그레이드하지 않는다. 각 packageEnv로 버전을 지정할
+// 수 있다. npm의 kimi-code, codebuddy, hermes-agent 같은 동명 패키지는 제3자 패키지 또는 자리표시자이므로 설치 사양에 넣지 않는다.
 
 import { spawn, spawnSync } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
@@ -44,8 +42,8 @@ function environmentPath(env) {
   return key ? String(env[key] || '') : ''
 }
 
-// Windows 上 npm.cmd 必须经 cmd.exe 执行；cmd.exe 会在第一个空格处截断未加
-// 引号的命令路径（如 C:\Program Files\nodejs\npm.cmd）。
+// Windows에서 npm.cmd는 cmd.exe로 실행해야 한다. C:\Program Files\nodejs\npm.cmd처럼 공백이 있는 경로에 따옴표가 없으면
+// cmd.exe가 첫 공백에서 경로를 자른다.
 function windowsShellCommand(command, platform) {
   const value = String(command || '')
   return platform === 'win32' && /\s/.test(value) && !/^".*"$/.test(value)
@@ -97,7 +95,7 @@ function stepTitle(step, index) {
   return step.label ? `步骤 ${index + 1}（${step.label}）` : `步骤 ${index + 1}`
 }
 
-// 兼容现有调用方；新代码应从 lifecycle.mjs 使用生命周期能力。
+// 기존 호출부와의 호환성을 유지한다. 새 코드에서는 lifecycle.mjs의 수명 주기 기능을 사용한다.
 export const authenticationSupport = backendAuthenticationSupport
 
 function resolvedAuthentication(id, observed, options) {
@@ -124,8 +122,7 @@ async function observedAuthentication(item, id, {
   })
 }
 
-// 查询某后台在当前平台是否支持一键安装。纯函数，不触碰环境，
-// 供桌面版渲染行状态与 CLI 预检共用。
+// 현재 플랫폼에서 해당 백엔드의 자동 설치를 지원하는지 판정하는 순수 함수다. 데스크톱 목록과 CLI 사전 검사에서 함께 사용한다.
 export function installSupport(id, {
   env = process.env,
   platform = process.platform,
@@ -167,8 +164,7 @@ export function installSupport(id, {
   }
 }
 
-// 在检测报告上附加每个后台的安装能力，供桌面版渲染层使用
-//（渲染层无法访问 Node 环境，不能自己 import 本模块）。
+// 데스크톱 렌더러가 사용할 수 있도록 탐지 보고서에 백엔드별 설치 지원 정보를 추가한다. 렌더러에서는 Node 모듈을 직접 불러올 수 없다.
 export function withBackendLifecycle(report, {
   env = process.env,
   platform = process.platform,
@@ -219,11 +215,11 @@ export function withBackendLifecycle(report, {
   }
 }
 
-// 兼容旧名称，避免外部导入方在版本升级时立即失效。
+// 이전 이름도 제공해 외부 모듈의 기존 import가 업그레이드 후에도 동작하도록 한다.
 export const withInstallSupport = withBackendLifecycle
 
-// 构建 npm 子进程的运行环境。从 npmCommand 提取所在目录，确保 node.exe
-// 也在 PATH 中（npm 的 postinstall 等钩子会启动 node 子进程）。
+// npm 자식 프로세스의 실행 환경을 만든다. npmCommand에서 디렉터리를 추출해 PATH에 추가하면 postinstall 같은 훅에서도 node.exe를
+// 실행할 수 있다.
 function npmRunEnv(baseEnv, npmCommand, platform = process.platform) {
   const env = { ...baseEnv, npm_config_yes: 'true' }
   if (!npmCommand) return env
@@ -232,12 +228,11 @@ function npmRunEnv(baseEnv, npmCommand, platform = process.platform) {
   const currentPath = env.PATH || ''
   const delimiter = pathDelimiter(platform)
 
-  // 剔除 PATH 中直接包含可执行文件名的异常条目（如 C:\tools\nodejs\npm.cmd），
-  // 用正确的目录替代。
+  // C:\tools\nodejs\npm.cmd처럼 실행 파일까지 들어 있는 PATH 항목을 올바른 디렉터리로 바꾼다.
   const cleaned = currentPath.split(delimiter).map(entry => {
     const trimmed = entry.trim()
     if (!trimmed) return ''
-    // 如果条目以 .cmd / .exe 结尾（文件路径），替换为 npm 所在目录
+    // .cmd 또는 .exe로 끝나는 파일 경로 항목은 npm이 있는 디렉터리로 바꾼다.
     const lower = trimmed.toLowerCase()
     if (lower.endsWith('.cmd') || lower.endsWith('.exe') || lower.endsWith('.bat')) {
       return ''
@@ -245,7 +240,7 @@ function npmRunEnv(baseEnv, npmCommand, platform = process.platform) {
     return trimmed
   }).filter(Boolean)
 
-  // 确保 npm 所在目录在最前面
+  // npm이 있는 디렉터리를 맨 앞에 둔다.
   env.PATH = mergeSearchPath(cleaned.join(delimiter), npmDir, { platform })
   return env
 }
@@ -339,15 +334,15 @@ function runStep(command, args, {
   })
 }
 
-// 调用方可能返回全量报告（如桌面版的整体重检），按 id 定位目标后台。
+// 데스크톱 전체 재검사처럼 모든 백엔드의 보고서를 받을 수도 있으므로 id로 대상 백엔드를 찾는다.
 function reportItem(report, id) {
   return report?.backends?.find(entry => entry.id === id)
     || report?.backends?.[0]
     || null
 }
 
-// 已安装与已就绪分开：兼容性或配置问题不应触发覆盖用户安装。
-// 报告缺少组件级细节时保守地保留安装步骤。
+// 설치 여부와 사용 가능 여부를 따로 판정해 호환성이나 설정 문제 때문에 사용자의 기존 설치를 덮어쓰지 않도록 한다. 보고서에 구성 요소별 정보가 없으면 설치 단계를
+// 유지한다.
 function stepComponentInstalled(step, item) {
   if (!item || typeof item !== 'object') return false
   const component = step.component === 'adapter' ? item.adapter : item.backend
@@ -355,8 +350,8 @@ function stepComponentInstalled(step, item) {
   return (component.installed ?? component.ready) === true
 }
 
-// 通过 PowerShell 的 Get-Command 定位 npm.cmd。
-// 传入 searchPath 作为 PowerShell 进程的 PATH，确保 powershell.exe 自身可被找到。
+// PowerShell의 Get-Command로 npm.cmd를 찾는다. PowerShell 프로세스의 PATH에 searchPath를 전달해
+// powershell.exe 자체도 찾을 수 있게 한다.
 function findNpmWithPowerShell(searchPath, env) {
   try {
     const psEnv = { ...env, PATH: searchPath || env.PATH || '' }
@@ -373,8 +368,8 @@ function findNpmWithPowerShell(searchPath, env) {
   }
 }
 
-// 在 PATH 中直接搜索 npm.cmd，不依赖 findExecutable。
-// 处理 PATH 条目本身就是目标文件的情况（如 C:\tools\nodejs\npm.cmd）。
+// findExecutable을 거치지 않고 PATH에서 npm.cmd를 찾는다. C:\tools\nodejs\npm.cmd처럼 항목이 실행 파일 자체를 가리키는
+// 경우도 처리한다.
 function findNpmDirectly(searchPath) {
   if (!searchPath) return ''
   const targets = ['npm.cmd', 'npm']
@@ -382,7 +377,7 @@ function findNpmDirectly(searchPath) {
     const trimmed = entry.trim()
     if (!trimmed) continue
 
-    // 如果 PATH 条目本身以目标文件名结尾，直接使用它
+    // PATH 항목이 대상 파일명으로 끝나면 그대로 사용한다.
     for (const target of targets) {
       if (trimmed.toLowerCase().endsWith(`\\${target}`)) {
         try {
@@ -392,7 +387,7 @@ function findNpmDirectly(searchPath) {
       }
     }
 
-    // 标准路径拼接：目录 + npm.cmd
+    // 일반적인 경우 디렉터리에 npm.cmd를 붙인다.
     for (const target of targets) {
       const candidate = win32.join(trimmed, target)
       try {
@@ -404,7 +399,7 @@ function findNpmDirectly(searchPath) {
   return ''
 }
 
-// 终极兜底：扫描硬编码常见目录 + PATH 中所有目录，检查 npm.cmd 是否存在。
+// 마지막으로 알려진 설치 디렉터리와 모든 PATH 디렉터리에서 npm.cmd를 직접 찾는다.
 function findNpmByScanningDirectories(searchPath, env) {
   const hardcoded = [
     'C:\\Program Files\\nodejs\\npm.cmd',
@@ -418,16 +413,16 @@ function findNpmByScanningDirectories(searchPath, env) {
   ].filter(Boolean)
 
   const candidates = [...hardcoded]
-  // 也搜索 PATH 中的每个目录
+  // PATH에 있는 각 디렉터리도 검색한다.
   if (searchPath) {
     for (const entry of searchPath.split(';')) {
       const trimmed = entry.trim()
       if (!trimmed) continue
-      // PATH 条目本身可能是目标文件
+      // PATH 항목 자체가 대상 파일일 수도 있다.
       if (trimmed.toLowerCase().endsWith('\\npm.cmd')) {
         candidates.push(trimmed)
       }
-      // 标准：目录 + npm.cmd
+      // 일반적인 경로는 디렉터리에 npm.cmd를 붙여 구한다.
       candidates.push(win32.join(trimmed, 'npm.cmd'))
     }
   }
@@ -440,11 +435,10 @@ function findNpmByScanningDirectories(searchPath, env) {
   return ''
 }
 
-// 执行某后台的一键安装：先检测一次，只补齐缺失的组件（例如 Codex 本体
-// 已装、仅缺 ACP 适配器时跳过本体步骤）；逐步运行安装命令（script 步骤
-// 先经 confirmStep 确认），全部成功后重新检测该后台的可用状态。
-// 返回 { ok, report?, loginHint?, alreadyInstalled?, error? }；
-// error.code 取值：UNSUPPORTED / NPM_MISSING / DECLINED / CANCELLED /
+// 백엔드를 한 번 탐지한 뒤 누락된 구성 요소만 설치한다. 예를 들어 Codex가 있고 ACP 어댑터만 없으면 Codex 설치를 건너뛴다. 설치 명령을 차례로
+// 실행하며 script 단계는 먼저 confirmStep으로 확인한다. 성공하면 상태를 다시 탐지한다. 반환 형식은 { ok, report?, loginHint?,
+// alreadyInstalled?, error? }이며 error.code는 UNSUPPORTED / NPM_MISSING / DECLINED / CANCELLED
+// /
 // STEP_TIMEOUT / STEP_FAILED / VERIFY_FAILED。
 export async function installBackend(id, {
   env = process.env,
@@ -470,7 +464,7 @@ export async function installBackend(id, {
   const definition = backendDefinition(id)
   const { steps } = specSteps(definition.id, platform)
 
-  // 归一化 PATH 键名（Windows 上 process.env 可能使用 Path 而非 PATH）
+  // Windows에서 process.env가 PATH 대신 Path를 사용할 수 있으므로 키 이름을 정규화한다.
   const resolvedEnv = env.PATH
     ? env
     : { ...env, PATH: environmentPath(env) }
@@ -505,8 +499,8 @@ export async function installBackend(id, {
     }
   }
 
-  // 通过注入的 find 定位 npm（默认 findExecutable，测试可替换）。
-  // Windows 上 PATH 条目格式异常时 findExecutable 可能找不到，追加兜底。
+  // 주입한 find로 npm을 찾는다. 기본값은 findExecutable이며 테스트에서 교체할 수 있다. Windows의 비정상적인 PATH 항목도 처리하도록 대체
+  // 탐색을 제공한다.
   let npmCommand = ''
   if (pending.some(step => step.kind === 'npm')) {
     npmCommand = find(platform === 'win32' ? 'npm.cmd' : 'npm') || find('npm')
@@ -634,15 +628,14 @@ export async function installBackend(id, {
       }
     }
     if (step.kind === 'npm' && step.scope !== 'backend' && npmCommand) {
-      // npm install -g 成功后，把全局 bin 目录加入 resolvedEnv.PATH，
-      // 否则后续验证步骤找不到刚安装的二进制。
+      // npm install -g가 성공하면 resolvedEnv.PATH에 전역 bin 디렉터리를 추가해야 다음 검증 단계에서 새 실행 파일을 찾을 수 있다.
       const prefixResult = spawnSync(
         windowsShellCommand(npmCommand, platform),
         ['config', 'get', 'prefix'],
         {
           env: npmRunEnv(resolvedEnv, npmCommand, platform),
           encoding: 'utf8',
-          // 与安装步骤一致：Node 拒绝不经 shell 直接启动 .cmd（EINVAL）。
+          // 설치 단계와 마찬가지로 Node는 셸을 거치지 않고 .cmd를 실행하면 EINVAL을 반환한다.
           shell: platform === 'win32',
           windowsHide: true,
         },

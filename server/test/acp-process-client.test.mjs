@@ -136,13 +136,12 @@ test('keeps session object identity stable across re-registration', () => {
     command: 'unused',
   })
   const first = client.rememberSession('sess-1', { role: 'coordinator' })
-  // adapter 在同一引用上维护运行时路由字段（如权限事件回调）。
+  // 어댑터는 동일한 참조에서 런타임 라우팅 필드(예: 권한 이벤트 콜백)를 유지합니다.
   const onEvent = () => {}
   first.onEvent = onEvent
   first.coordinationRunId = 'work_current'
 
-  // resume 重新注册后必须仍是同一对象，否则权限请求会拿到
-  // 旧闭包快照，被路由到已完成的旧任务上。
+  // 재등록 후 반드시 동일한 객체여야 하며, 그렇지 않으면 권한 요청이 이전 클로저 스냅샷을 가져와 완료된 이전 작업으로 라우팅됩니다.
   const second = client.rememberSession('sess-1', { cwd: '/next' })
   assert.equal(second, first)
   assert.equal(client.sessions.get('sess-1'), first)

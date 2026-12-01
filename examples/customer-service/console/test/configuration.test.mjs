@@ -118,13 +118,12 @@ test('应用配置会原子写入 guards 与 flows，并留下备份和审计', 
   assert.match(readFileSync(target('runtime/audit.jsonl'), 'utf8'), /refund_authority/)
 })
 
-// 【这条是为一个会静默损坏配置的 bug 立的】formatJson 早期版本先判预算再分支，
-// 于是一条超预算的长字符串走进了对象展开分支，被 Object.entries 拆成
-// {"0":"由","1":" ",…}。retail 的 _note 有 131 字符，正好越线。
-// 现象是「应用成功」但文件里那条说明变成了一坨字符表 —— 没有测试根本发现不了。
+// formatJson은 긴 문자열을 손상시키지 않아야 한다. 이전에는 길이부터 확인해 제한을 넘은 문자열을 객체처럼 펼쳤고, Object.entries가
+// {"0":"가","1":" ",…} 같은 문자 표로 나눴다. 소매 도메인의 131자 _note가 이 경우에 해당했다. 적용 성공으로 표시돼도 파일의 설명은 이미
+// 손상돼 있었으므로 이 테스트로 확인한다.
 test('长字符串不会被序列化器拆成字符对象', () => {
-  // 【长度必须真的超过行内预算】第一版这里只有 72 字符，于是整个对象都留在一行，
-  // 压根没走到出 bug 的展开分支 —— 把兜底删掉它照样绿。反证时才发现这条是假的。
+  // [길이 제한이 실제로 초과되어야 합니다] 첫 번째 버전에서는 이 부분이 72 자로만 되어 있어 전체 객체가 한 줄에 담겨서 버그가 발생할 수 있는 확장 분기를 전혀
+  // 거치지 않았습니다. 백업 로직을 제거해도 여전히 통과했습니다. 반증을 통해야 이 항목이 허위임을 발견했습니다.
   const long = '这是一条长到必须超过行内预算的说明文字，'.repeat(8)
   assert.ok(long.length > 100, '用例本身要越过预算，否则测不到那个分支')
   const value = { _note: long, version: 1 }
@@ -140,8 +139,8 @@ test('序列化器让短结构留在一行，长结构才展开', () => {
     (unused, index) => ({ when: { amount: `> ${index}00` }, then: 'escalate' })) }), /\n/)
 })
 
-// 写回不能把手写的紧凑排版炸开。实测过：用 JSON.stringify(value, null, 2) 时，
-// 改一个值让 airline/guards.json 产生 328 行改动 —— 那等于把「配置可审」这条删掉。
+// 반환 시 수기된 간결한 포맷이 깨지지 않아야 합니다. 실제 검증 결과: JSON.stringify(value, null, 2)를 사용할 때
+// airline/guards.json에서 하나의 값만 변경해도 328 줄의 변경 사항이 발생했습니다. 이는 '설정 가독성'이라는 요구사항을 없애는 것과 같습니다.
 test('写回真实 guards.json 不丢语义，也不让 diff 爆炸', () => {
   for (const domain of ['retail', 'airline']) {
     const path = new URL(`../../domains/${domain}/guards.json`, import.meta.url)
@@ -154,10 +153,9 @@ test('写回真实 guards.json 不丢语义，也不让 diff 爆炸', () => {
   }
 })
 
-// 【这条测的是用户真正要的那件事】管理员在配置台裁决一条顺序候选、点应用，
-// 后台 Agent 的 prompt 里就该多出这条约束 —— 不需要任何人去手改文件。
-// 之前的测试只证明了「配置文件能驱动 executor」，那是另一回事：
-// 文件是我手写进去的，没有一条测试走过「界面上的裁决 → 落盘 → Agent」这条链。
+// [이 테스트는 사용자가 실제로 원하는 작업을 검증합니다] 관리자가 설정대에서 순서 후보를 판결하고 적용하면, 백엔드 에이전트의 프롬프트에 해당 제약이 추가되어야
+// 합니다. 이는 누구도 파일을 수동으로 수정하지 않아도 됩니다. 이전 테스트는 '설정 파일이 실행기를 구동할 수 있음'만 증명했을 뿐입니다. 이는 별개의 문제이며,
+// 파일은 제가 직접 작성했고 어떤 테스트도 '인터페이스상의 판결 → 디스크 저장 → 에이전트'라는 전체 흐름을 거치지 않았습니다.
 test('裁决一条顺序候选并应用后，后台 Agent 的 prompt 里就多出这条约束', t => {
   const dir = mkdtempSync(join(tmpdir(), 'customer-service-loop-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -175,7 +173,7 @@ test('裁决一条顺序候选并应用后，后台 Agent 的 prompt 里就多�
   const before = formatFlowPrompt(loadFlowsFrom(join(dir, 'flows.json'), 'airline'))
   assert.doesNotMatch(before, /确认候选航班有余位/)
 
-  // 配置台上的动作：把一条顺序候选标成「接受」，同时落成一条流程规则。
+  // 설정 콘솔에서 순서 후보 하나를 수락하면 업무 흐름 규칙 하나가 생성된다.
   const key = 'order:先确认候选航班有余位 → 再出票'
   const proposed = clone(current)
   proposed.review.items[key] = {
@@ -203,14 +201,14 @@ test('裁决一条顺序候选并应用后，后台 Agent 的 prompt 里就多�
   })
   assert.equal(applied.ok, true, JSON.stringify(applied.errors))
 
-  // 落盘之后重新读 —— 这一步不许走内存里的草稿，必须真的从文件来。
+  // 디스크에 저장된 후 다시 읽기 — 이 단계에서는 메모리 내 초안을 사용하지 말고 반드시 실제 파일에서 읽어야 합니다.
   const after = formatFlowPrompt(loadFlowsFrom(join(dir, 'flows.json'), 'airline'))
   assert.match(after, /先「确认候选航班有余位」，再「出票」/)
   assert.equal(JSON.parse(readFileSync(targets.review)).items[key].status, 'accepted')
 })
 
-// 反面：撤销裁决之后，那条约束要从 prompt 里消失。
-// 只测「加得上」不够 —— 加得上但撤不掉的话，管理员改错一次就没法回头了。
+// 반면: 판결을 취소한 후 해당 제약은 프롬프트에서 사라져야 합니다. 단순히 '추가 가능'만 확인하는 것은 부족합니다. 추가는 되지만 제거할 수 없다면 관리자가 한
+// 번 실수하면 되돌릴 방법이 없습니다.
 test('撤销裁决并应用后，这条约束从 Agent prompt 里消失', t => {
   const dir = mkdtempSync(join(tmpdir(), 'customer-service-undo-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

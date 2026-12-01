@@ -121,8 +121,8 @@ function cleanOutput(value) {
   return String(value || '').replace(ANSI_PATTERN, '').trim()
 }
 
-// Windows 上后台 CLI 多为 .cmd 批处理，必须经 cmd.exe 执行；cmd.exe 会在第一个
-// 空格处截断未加引号的命令路径（如 C:\Users\Li Lei\AppData\Roaming\npm\codex.cmd）。
+// Windows에서 백엔드 CLI는 주로 .cmd 배치 파일이므로 cmd.exe로 실행해야 한다. 따옴표를 생략하면 cmd.exe는 C:\Users\Li
+// Lei\AppData\Roaming\npm\codex.cmd 같은 경로를 첫 공백에서 자른다.
 function windowsShellCommand(command, platform) {
   const value = String(command || '')
   return platform === 'win32' && /\s/.test(value) && !/^".*"$/.test(value)
@@ -238,8 +238,8 @@ function runStatus(command, args, {
   })
 }
 
-// 认证属于各后台自身，并非 ACP 的一部分。这里只执行官方、只读的状态
-// 检测；无法确认时必须保留 unknown，不能把检测失败当成“未登录”。
+// 인증은 각 백엔드에서 관리한다. 공식 읽기 전용 명령으로만 상태를 확인하며, 확인 실패 시 로그아웃으로 단정하지 않고 unknown을 유지한다. 이는 ACP의 범위
+// 밖이다.
 export async function inspectBackendAuthentication(id, {
   command,
   env = process.env,
@@ -281,8 +281,8 @@ export async function inspectBackendAuthentication(id, {
   }
   if (probe?.kind === 'codebuddy-credentials') {
     const files = await listCodeBuddyCredentials({ env, platform })
-    // CodeBuddy 没有只读的 login status 命令。凭证目录为空可以确认未登录，
-    // 但文件存在也可能只是过期或卸载后残留，不能据此宣称已登录。
+    // CodeBuddy에는 로그인 상태를 읽기만 하는 명령이 없다. 자격 증명 디렉터리가 비어 있으면 로그아웃 상태지만, 파일은 만료되거나 프로그램을 제거한 뒤에도 남을
+    // 수 있다.
     return { status: files.length ? 'unknown' : 'unauthenticated' }
   }
   if (probe?.kind === 'openclaw-state') {

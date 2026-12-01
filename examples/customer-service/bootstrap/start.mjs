@@ -1,17 +1,15 @@
-// 一条命令起一组客服进程。
+// 한 명령으로 한 세트의 고객 서비스 프로세스를 시작합니다.
 //
-//   node bootstrap/start.mjs retail     零售  service 3110 / agent 3120 / gateway 18889 / client 4620
-//   node bootstrap/start.mjs airline    航空  端口各 +100，两组可以同时跑
+//   node bootstrap/start.mjs retail     소매  service 3110 / agent 3120 / gateway 18889 / client 4620
+//   node bootstrap/start.mjs airline    항공  포트는 각각 +100으로 오프셋하여 두 그룹을 동시에 실행할 수 있습니다
 //
-// 【为什么要能同时跑，而不是切换】
-// CS_DOMAIN 在网关启动时决定三样东西：用哪份人设、policy 检索源装哪个域、
-// state-store 的默认域。前两个烘进进程，改了要重启。
+// [왜 동시 실행이 필요한지] CS_DOMAIN은 게이트웨이 시작 시 세 가지 사항을 결정합니다: 사용할 페르소나, 정책 검색 소스 설치 도메인,
+// state-store의 기본 도메인. 이 중 첫 두 가지는 프로세스에 하드코딩되어 있어 변경하려면 재시작이 필요합니다.
 //
-// 换域重启是能用的，但管理员在配置台里选系统之后还要去命令行重启，
-// 那个断点很难在演示里解释清楚。两组进程各占一套端口同时跑，
-// 「选系统」就退化成「打开哪个链接」—— 没有隐藏状态。
+// 도메인 변경 후 재시작은 가능하지만, 관리자가 설정대에서 시스템을 선택한 후 명령줄에서 다시 재시작해야 하므로 데모에서 이 중단점을 설명하기 어렵습니다. 두 그룹의
+// 프로세스가 각자 다른 포트 세트에서 동시에 실행되므로 '시스템 선택'은 단순히 '어떤 링크를 여는가'로 퇴화하며, 숨겨진 상태는 없습니다.
 //
-// 代价是八个进程。座舱那边一条命令起四个，我们起八个，形态一致。
+// 단점: 8개 프로세스를 실행해야 합니다. 시뮬레이션 쪽에서는 한 명령으로 4개 프로세스를 시작하지만, 여기서는 8 개를 시작하며 형태는 동일합니다.
 
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -19,7 +17,7 @@ import { loadServiceEnvironment } from './environment.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 
-// 端口偏移：航空 +100。留够间隔，将来加第三个域也不会撞。
+// 포트 오프셋: 항공 +100. 간격을 충분히 확보하여 향후 세 번째 도메인을 추가할 때 충돌이 발생하지 않도록 합니다.
 const DOMAIN_OFFSET = Object.freeze({ retail: 0, airline: 100 })
 
 const BASE = Object.freeze({
@@ -27,14 +25,12 @@ const BASE = Object.freeze({
   agent: 3120,
   gateway: 18_889,
   client: 4620,
-  // 人工坐席台。转人工之后这一页会亮起来 ——
-  // 转接是四个「出口」里唯一没有可见结果的，有这一页才看得出
-  // 上下文真的交出去了。
+  // 상담원 화면. 상담원에게 넘기면 이 페이지가 활성화된다. 네 가지 처리 경로 중 이관만 결과가 곧바로 보이지 않아, 이 화면에서 대화 맥락이 실제로 전달됐는지 확인한다.
   desk: 4630,
 })
 
-// 【每个进程要哪些环境变量】写全而不是靠继承 ——
-// 靠继承的话，同时跑两组时后起的那组会读到前一组的 CS_SERVICE_ORIGIN。
+// [각 프로세스가 필요한 환경 변수를 명시하세요] 상속만으로는 부족합니다. 동시에 두 그룹을 실행할 때 나중에 시작된 그룹이 먼저 시작한 그룹의
+// CS_SERVICE_ORIGIN을 읽게 됩니다.
 function environmentFor(domain) {
   const offset = DOMAIN_OFFSET[domain]
   if (offset === undefined) {
@@ -53,8 +49,8 @@ function environmentFor(domain) {
     CS_GATEWAY_ORIGIN: `http://127.0.0.1:${port.gateway}`,
     CS_CLIENT_PORT: String(port.client),
     CS_DESK_PORT: String(port.desk),
-    // 【运行时目录也要分开】两组共用 .runtime 会让对话历史串在一起 ——
-    // 网关按 sessionId 分目录，而两组用的都是 default。
+    // [런타임 디렉토리도 분리해야 함] 두 그룹이 동일한 .runtime을 공유하면 대화 이력이 뒤섞입니다. 게이트웨이는 sessionId로 디렉토리를 나누지만, 두
+    // 그룹 모두 default를 사용하므로 충돌이 발생합니다.
     QWAUDIO_CONFIG_DIR: `${ROOT}.runtime-${domain}`,
     QWAUDIO_DATA_DIR: `${ROOT}.runtime-${domain}`,
     port,
@@ -84,7 +80,7 @@ export function startDomain(domain, { onSpawn } = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const tag = `${spec.color}[${domain}/${spec.name}]${RESET}`
-    // 前缀每一行，否则八个进程的输出混在一起没法看。
+    // 각 줄 앞에 접두사를 붙여야 합니다. 그렇지 않으면 8개 프로세스의 출력이 섞여서 가독성이 떨어집니다.
     const prefix = stream => {
       let buffer = ''
       stream.on('data', chunk => {
@@ -97,8 +93,8 @@ export function startDomain(domain, { onSpawn } = {}) {
     prefix(child.stdout)
     prefix(child.stderr)
     child.on('exit', code => {
-      // 【一个挂了要说出来】静默退出会让人以为服务还在，
-      // 然后花时间排查「为什么工具调不动」。
+      // 서비스가 중단되었을 때 이를 명시적으로 알려야 합니다. 침묵으로 종료되면 서비스가 여전히 작동 중인 것으로 오인되어, "왜 도구가 실행되지 않는지"를 파악하기 위해
+      // 시간을 낭비하게 됩니다.
       if (code !== 0) console.log(`${tag} 退出，code=${code}`)
     })
     children.push({ ...spec, child })

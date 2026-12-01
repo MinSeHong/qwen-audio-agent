@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 const TrashIcon = () => (
   <svg className="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm1 6h2v9h-2V9Zm4 0h2v9h-2V9ZM7 9h2v10h8V9h2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9Z" fill="currentColor" /></svg>
 )
@@ -7,11 +8,11 @@ export default function MemoryTab({ items, loading, error, onDelete, onRefresh }
     <div className="memory-scroll">
       <div className="memory-toolbar">
         <button className="collapse-link" onClick={onRefresh} disabled={loading}>
-          {loading ? '同步中' : '刷新'}
+          {loading ? ui('同步中') : ui('刷新')}
         </button>
       </div>
       {error && <p className="settings-error" role="status">{error}</p>}
-      <ul className="memory-list" aria-label="智能体记忆列表">
+      <ul className="memory-list" aria-label={ui("智能体记忆列表")}>
         {items.map(item => (
           <li key={item.id} className="memory-item">
             <span>
@@ -22,7 +23,7 @@ export default function MemoryTab({ items, loading, error, onDelete, onRefresh }
             </span>
             <button
               className="trash-btn"
-              aria-label={`删除记忆：${item.text}`}
+              aria-label={ui`删除记忆：${item.text}`}
               onClick={() => onDelete(item)}
             >
               <TrashIcon />
@@ -31,7 +32,7 @@ export default function MemoryTab({ items, loading, error, onDelete, onRefresh }
         ))}
       </ul>
       {!loading && items.length === 0 && !error && (
-        <div className="empty-state" style={{ display: 'block' }}>暂无智能体记忆</div>
+        <div className="empty-state" style={{ display: 'block' }}>{ui("暂无智能体记忆")}</div>
       )}
     </div>
   )

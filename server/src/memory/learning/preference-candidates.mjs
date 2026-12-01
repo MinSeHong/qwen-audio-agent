@@ -1,56 +1,54 @@
-// 用户画像槽位池：自更新机制的隔离带。
+// 사용자 프로필 슬롯 풀: 자동 업데이트 메커니즘의 격리대.
 //
-// 为什么需要它：现有抽取器有一条刻意的硬约束「不得推测」——只记录用户明确
-// 说过的话。这保护了 USER.md 的纯净，但也意味着系统永远不会自己学：用户
-// 连续十次要求「简短点」，第十一次还是啰嗦，除非他明说「以后都简短」。
+// 왜 필요한가: 기존 추출기는 '추측 금지'라는 의도적인 하드 제약이 있다. 즉, 사용자가 명시적으로 말한 것만 기록한다. 이는 USER.md의 순수성을 보호하지만,
+// 시스템이 스스로 학습할 수 없음을 의미한다. 사용자가 연속 10회 '짧게 해줘'를 요청해도, 11 번째가 여전히 길다면, 그가 '앞으로 모두 짧게 해줘'라고
+// 명시하지 않는 한 해결되지 않는다.
 //
-// 槽位池的作用是在【不放松那条约束】的前提下打开推测能力：
-//   观察产物写进槽位 → 不注入、不生效 → 攒够确认才晋升进 USER.md
+// 스롯 풀의 역할은 [제약 조건을 완화하지 않는] 전제로 추론 능력을 확장하는 것입니다.
+//   관찰 결과 슬롯에 기록됨 → 주입되지 않음, 효과가 없음 → 충분한 수량 축적 후 USER.md로 승급
 //
-// 为什么是「槽位」而不是「候选计数 + 三道门」：
-//   上一版按 OpenClaw Dreaming 的六信号加权 + 三道门实现，但 OpenClaw 的候选
-//   强度来自「被检索命中过多少次」（recall store），而前端记忆是全量注入、
-//   不做检索，这个信号我们结构上就没有。剔掉检索类信号后剩下的四项里，
-//   recency 因为「会话结束立刻扫描」恒等于 1，实际只有三项在起作用；再加上
-//   自由文本 trait 的哈希归并根本合并不了同义措辞（「简短点」与「说重点」
-//   各自 count=1），三道门一道也过不去 —— 与 OpenClaw #64068 的静默零晋升
-//   同构。
-//   改用 LangMem 的 profile 形态：字段固定、单槽 in-place、每次把现值一起
-//   交给模型做一致性判断。单槽不需要跨措辞归并，所以自由文本重新变得可用，
-//   评分与门槛也就没有存在的必要了。
+// 왜 '슬롯'이 아니라 '후보 개수 + 세 개의 문'인가:
+//   이전 버전은 OpenClaw Dreaming의 6개 신호 가중치와 3 개의 문 (threshold)을 기반으로 구현되었으나, OpenClaw의 후보
+//   강도는 '검색된 횟수' (recall store)에서 유래하며, 프론트엔드 기억은 전량 주입됩니다.
+//   검색을 하지 않는 경우, 이 신호는 구조상 존재하지 않습니다. 검색 관련 신호를 제거한 나머지 네 항목 중,
+//   recency는 '세션 종료 후 즉시 스캔'이 항상 1 이므로 실제로는 세 가지 항목만 유효하며, 여기에 더하여
+//   자유 텍스트 trait의 해시 병합은 동의어 표현을 전혀 병합하지 못함 ("간결하게"와 "중요한 점만 말해").
+//   각각 count=1로 설정된 세 개의 문은 하나도 통과할 수 없으며, 이는 OpenClaw #64068의 침묵하는 제로 승진과 관련이 있습니다.
+//   동형이다.
+//   LangMem의 프로파일 형식으로 변경: 필드 고정, 단일 슬롯 인플레이스, 매번 현재 값을 함께 처리
+//   모델에게 일관성 판단을 맡깁니다. 단일 슬롯은 교차 표현 병합이 필요하지 않으므로, 자유 텍스트가 다시 사용 가능해집니다.
+//   평가와 기준도 존재할 필요가 없게 됩니다.
 //
-// 正确性不来自门槛。语音产品没有确认 UI，正确性来自「保守写入 + 易于语音
-// 纠正 + 审计留痕」——这是抽取器开头就写明的立场。本模块只保留服务于
-// 「用户能看见、能撤销」的部分：证据留痕、黑名单、可列出。
+// 정확성은 문턱에서 비롯되지 않는다. 음성 제품은 UI 확인이 없으므로, 정확성은 '보존적 기록 + 음성으로 쉽게 수정 가능 + 감사 흔적 남기기'에서 온다. 이는
+// 추출기 시작부터 명시한 입장이다. 본 모듈은 '사용자가 볼 수 있고, 취소할 수 있는' 부분만 유지한다: 증거 흔적 남기기, 블랙리스트, 목록화 가능.
 //
-// 隐私约束：evidence 存的是用户原话片段，不加限制会累积成一份变相的转写留存，
-// 与「不做完整转写持久化」的立场矛盾。因此 evidence 最多 3 条、每条 ≤50 字；
-// 确认次数继续累加但不再留原话，证据强度不受影响。
+// 개인정보 보호 제약: evidence는 사용자의 원문 단편을 저장하므로, 제한을 두지 않으면 간접적인 전사 보관으로 축적되어 '전체 전사를 영구 저장하지 않는'
+// 원칙과 모순이 됩니다. 따라서 evidence는 최대 3 개로 제한하며, 각 항목은 50 자 이하여야 합니다. 확인 횟수는 계속 누적되지만 원문은 더 이상 저장되지
+// 않으며, 증거의 강도에는 영향을 미치지 않습니다.
 
 const MAX_EVIDENCE_ITEMS = 3
 const MAX_EVIDENCE_CHARS = 50
-// 判据比原话长一些：它要说明「凭什么从这句话得出这个结论」，
-// 是用户日后追问「你怎么知道我是老师的」时唯一答得上的东西。
+// 판단 기준이 원래 말보다 길다: 이 기준은 '왜 이 결론을 내렸는지'를 설명해야 하며, 사용자가 나중에 '당신이 왜 선생님이라고 확신하는지' 물을 때 유일하게
+// 대답할 수 있는 근거가 된다.
 const MAX_BASIS_CHARS = 80
 const MAX_VALUE_CHARS = 120
 const MAX_LIST_ITEMS = 6
 
-// 生效条件：确认 ≥2 次且跨 ≥2 个会话。
-// 已知限制：桌面场景下用户一天可能开五个会话，「跨 2 会话」未必等于「跨时间
-// 稳定」。这两个字段错了都可见可撤销，因此不再额外加最小间隔约束。
+// 적용 조건: ≥2회 이상, ≥2 개의 세션 간격 확인. 알려진 제한 사항: 데스크톱 환경에서 사용자가 하루에 최대 5 회의 세션을 열 수 있으므로, '≥2개
+// 세션'이 반드시 '시간적으로 안정적'을 의미하지는 않음. 두 필드 모두 오류가 발생하면 취소 가능하므로 추가적인 최소 시간 간격 제약은 적용하지 않음.
 const CONFIRM_TARGET = 2
 const SESSION_TARGET = 2
 
-// 证据时效：职业本身是稳定的，但「半年前只观察到一次」这种残留证据不能一直
-// 有效等着被凑满 —— 否则用户换了工作，偶然再匹配一次就会让过时的值生效。
-// 超期只把确认次数归零，值本身留着供 diagnose 查看。
+// 증거 유효기간: 직업 자체는 안정적이지만, '6개월 전 한 번만 관찰됨'과 같은 잔류 증거는 계속 유효하게 기다려서 채워지는 방식으로는 안 됩니다. 그렇지 않으면
+// 사용자가 직장을 옮긴 뒤 우연히 다시 매칭되면 구식 값이 적용될 수 있습니다. 기한 초과 시에는 확인 횟수만 0으로 초기화하고, 값 자체는 diagnose를 위해
+// 그대로 유지합니다.
 const STALE_MS = 90 * 24 * 60 * 60_000
 
 const STATES = new Set(['tentative', 'active', 'rejected'])
 
-// 字段定义。kind=slot 单值互斥就地更新；kind=list 多值共存各自计数。
-// values 非空表示枚举字段：取值空间封闭且有数据支持才枚举，此时一致性判断
-// 退化成字符串相等；其余走自由文本，靠单槽 in-place 免掉归一化。
+// 필드 정의. kind=slot이면 서로 배타적인 단일 값을 제자리에서 갱신하고, kind=list이면 여러 값을 함께 보관하며 각각 횟수를 센다. values가
+// 비어 있지 않으면 열거형이다. 가능한 값이 정해져 있고 이를 뒷받침하는 데이터가 있을 때만 열거형으로 정의하여 문자열 일치로 판정한다. 다른 필드는 자유 텍스트로
+// 두고 단일 슬롯을 갱신해 별도 정규화를 피한다.
 export const PROFILE_FIELDS = Object.freeze({
   occupation: Object.freeze({ kind: 'slot', values: null }),
   response_style: Object.freeze({ kind: 'slot', values: null }),
@@ -65,8 +63,8 @@ export const PROFILE_FIELDS = Object.freeze({
   }),
 })
 
-// 枚举字段写进 USER.md 的措辞查表得到，不由模型生成 —— 否则同一个取值每次
-// 晋升写出来的话都不一样，用户会以为系统学了好几条。
+// USER.md에 나열된 열거형 필드 설명은 모델이 생성하지 않고 사전 정의된 표에서 가져옵니다. 모델이 생성하면 같은 값이라도 매번 다른 문장으로 표현되어 사용자가
+// 시스템이 여러 가지 규칙을 학습한 것으로 오해할 수 있기 때문입니다.
 const ENUM_LABELS = Object.freeze({
   response_length: Object.freeze({
     brief: '回答简短，直接说要点',
@@ -75,7 +73,7 @@ const ENUM_LABELS = Object.freeze({
   }),
 })
 
-// 自由文本字段的值本身就是可读的，只需要一个前缀说明它是什么。
+// 자유 텍스트 필드의 값은 그 자체로 가독성이 있으며, 단지 어떤 것인지 설명하는 접두사만 있으면 됩니다.
 const FIELD_PREFIX = Object.freeze({
   occupation: '职业',
   response_style: '表达风格',
@@ -89,13 +87,12 @@ export function renderLabel(field, value) {
   return prefix ? `${prefix}：${value}` : String(value || '')
 }
 
-// 判断观察区里的某一行是否属于同一个单槽字段。
+// 관찰 영역 내 특정 행이 동일한 단일 슬롯 필드에 속하는지 판단합니다.
 //
-// 单槽字段是互斥的：晋升「回答简短」必须同时删掉旧的「回答详细」，否则观察区
-// 里两条相反的偏好并存，模型只能瞎猜。观察区是给人读的纯文本 bullet，没有字段
-// 标记，所以靠 label 的固定形状反查：枚举字段的 label 取值有限，可以全量比对；
-// 自由文本字段的 label 带固定前缀，比前缀即可。
-// 多值字段（list）本就允许共存，不参与替换。
+// 단일 슬롯 필드는 상호 배타적입니다: '답변 간결'을 승진하려면 기존 '답변 상세'를 반드시 삭제해야 합니다. 그렇지 않으면 관찰 영역에 서로 다른 선호도가 두
+// 개나 존재하게 되어 모델이 무작정 추측할 수밖에 없습니다. 관찰 영역은 사람이 읽는 순수 텍스트 목록으로 필드 마커가 없으므로, label의 고정된 형태를
+// 역추적합니다: 열거형 필드의 label 값은 유한하므로 전체 비교가 가능하며, 자유 텍스트 필드의 label은 고정 접두사를 갖기 때문에 접두사만 비교하면 됩니다.
+// 다중 값 필드(list)는 본래 공존이 허용되므로 대체 대상에서 제외됩니다.
 export function isSameFieldLabel(field, line) {
   const definition = PROFILE_FIELDS[field]
   if (!definition || definition.kind === 'list') return false
@@ -113,8 +110,8 @@ function clean(value, maxChars) {
     .join('')
 }
 
-// 枚举字段只接受词表内的取值。观察器给出词表外的值说明分类失败，
-// 宁可丢掉这次观察也不要让脏值进槽位。
+// 열거형 필드는 사전에 정의된 값만 허용합니다. 관찰자가 사전에 정의되지 않은 값을 제공하면 분류가 실패한 것으로 간주하며, 오염된 값이 슬롯에 들어가는 것보다 이번
+// 관찰을 포기하는 것이 좋습니다.
 function normaliseValue(field, value) {
   const definition = PROFILE_FIELDS[field]
   if (!definition) return null
@@ -129,9 +126,8 @@ function slotKey(field, value) {
   return PROFILE_FIELDS[field]?.kind === 'list' ? `${field}::${value}` : field
 }
 
-// 是否够格晋升。返回缺哪几项，diagnose 与晋升器共用同一套判定。
-// sessionCount 刻意不叫 sessions：判定结果会展开合并进槽位快照，与那里的
-// sessions 数组同名会被静默覆盖成数字。
+// 승진 자격 여부 판단. 누락된 항목을 반환하며, diagnose와 승진기는 동일한 판정 로직을 공유합니다. sessionCount는 sessions 라고 하지 않은
+// 이유: 판정 결과가 슬롯 스냅샷에 전개·병합되는데, 해당 슬롯의 sessions 배열과 같은 이름이 되면 숫자로 조용히 덮어써지므로.
 export function evaluateSlot(slot) {
   const confirm = slot?.confirm || 0
   const sessionCount = slot?.sessions?.length || 0
@@ -148,8 +144,8 @@ export function evaluateSlot(slot) {
   }
 }
 
-// 反序列化单个槽位。文件可能被手工编辑过，所以每个字段都要校验与收敛，
-// 不合法的整条丢弃而不是让脏数据参与判定。
+// 단일 슬롯 역직렬화. 파일이 수동으로 편집되었을 수 있으므로 각 필드를 검증하고 일관성을 확보해야 합니다. 유효하지 않은 데이터는 전체를 버리고, 오염된 데이터를
+// 판단 과정에 포함시키지 않습니다.
 function restoreSlot(raw) {
   if (!raw || typeof raw !== 'object') return null
   const field = String(raw.field || '')
@@ -164,8 +160,8 @@ function restoreSlot(raw) {
     .map(item => ({
       sessionId: String(item?.sessionId || ''),
       quote: clean(item?.quote, MAX_EVIDENCE_CHARS),
-      // basis 是后加的字段，早先落盘的证据没有它 —— 给空串而不是判为无效，
-      // 否则会把已经攒下的确认全部作废。
+      // "basis" 필드는 나중에 추가된 것으로, 초기에 디스크에 기록된 증거에는 이 필드가 없습니다. 빈 문자열을 제공하여 유효하지 않다고 판단하는 대신, 이미 누적된
+      // 확인 정보를 모두 무효화하지 않도록 합니다.
       basis: clean(item?.basis, MAX_BASIS_CHARS),
     }))
     .filter(item => item.quote)
@@ -191,7 +187,7 @@ export class PreferenceCandidatePool {
     confirmTarget = CONFIRM_TARGET,
     sessionTarget = SESSION_TARGET,
     staleMs = STALE_MS,
-    // 可选注入：进程重启后仍能攒证据。不传就纯内存运行（测试与桌面调试便利）。
+    // 선택적 주입: 프로세스 재시작 후에도 증거를 계속 축적할 수 있습니다. 전달하지 않으면 순수 메모리 모드에서 실행됩니다(테스트 및 데스크톱 디버깅에 편리함).
     store = null,
   } = {}) {
     this.now = now
@@ -200,7 +196,7 @@ export class PreferenceCandidatePool {
     this.store = store
     // ownerId → Map<slotKey, slot>
     this.owners = new Map()
-    // ownerId → Set<slotKey>：用户否决过的不再晋升
+    // ownerId → Set<slotKey>: 사용자가 거부한 항목은 더 이상 승진되지 않음
     this.blocklist = new Map()
     // Runtime-only versions: do not change the persisted candidate format.
     this.slotVersions = new WeakMap()
@@ -208,7 +204,7 @@ export class PreferenceCandidatePool {
     if (store) this.reload()
   }
 
-  // 从磁盘覆盖内存池。上层可以在文件被别的 Gateway 改过后主动调。
+  // 디스크에서 메모리 풀을 덮어씁니다. 상위 계층은 다른 게이트웨이에 의해 파일이 변경된 후 이를 적극적으로 호출할 수 있습니다.
   reload() {
     if (!this.store) return
     const snapshot = this.store.load()
@@ -265,13 +261,13 @@ export class PreferenceCandidatePool {
     return this.owners.get(key)
   }
 
-  // 某个槽位是否已被用户否决。
+  // 해당 슬롯이 사용자에게 거부되었는지 여부입니다.
   //
-  // 粒度刻意不一致，因为两类字段的否决语义不同：
-  //   单槽字段 → 字段级。用户删掉「回答简短」表达的是「别猜我的回复长度」，
-  //              而不是「改猜详细」；过两天写上相反的一条只会更烦人。
-  //   多值字段 → 取值级。删掉「AEC」不该连带封禁其它技能。
-  // 这个差异由 slotKey 天然给出：单槽的 key 就是字段名，多值的 key 含取值。
+  // 두 종류의 필드에서 거부가 적용되는 범위가 달라서 기록의 세분도도 다르다.
+  //   단일 필드 → 필드 레벨. 사용자가 '답변이 짧게'를 삭제한 것은 '내 답변 길이를 추측하지 마라'라는 의미입니다.
+  //              대신 '상세 수정'을 쓰지 마세요; 며칠 뒤 반대 항목을 추가하면 더 귀찮아질 테니까요.
+  //   다중 값 필드 → 취값 레벨. 'AEC'가 다른 스킬을 함께 차단하지 않도록 삭제합니다. 이 차이는 slotKey가 자연스럽게 제공합니다: 단일 슬롯의 키는 필드
+  // 이름이며, 다중 값의 키에는 취값이 포함됩니다.
   blocked(ownerId, field, value) {
     const normalised = normaliseValue(field, value)
     if (!normalised) return false
@@ -280,13 +276,13 @@ export class PreferenceCandidatePool {
     )
   }
 
-  // 观察到一次画像信号。
+  // 하나의 이미지 신호를 관찰합니다.
   //
-  // relation 描述这次观察与槽位现值的关系，由观察器（LLM）给出：
-  //   same       取值一致           → 确认次数 +1
-  //   refine     更精确的同一件事   → 就地替换，确认次数保留（老师 → 语文老师）
-  //   contradict 与现值冲突         → 就地替换，确认次数归零重新攒
-  // 不传则按「值相等即 same，否则 contradict」保守处理。
+  // relation이 관찰과 슬롯 현재값 간의 관계를 설명하며, 이는 관찰자 (LLM)가 제공합니다.
+  //   same       동일한 값을 가져옴 → 확인 횟수 +1
+  //   refine은 같은 사실을 더 구체화하는 경우다. 예를 들어 교사를 국어 교사로 바꿀 때 기존 값을 제자리에서 교체하고 확인 횟수는 유지한다.
+  //   현재 값과 충돌하는 경우, 해당 값을 직접 대체하고 확인 횟수를 0으로 초기화하여 다시 누적합니다. 매개변수가 전달되지 않으면 '값이 같으면 동일, 다르면
+  // 충돌'이라는 보수적인 처리 방식을 따릅니다.
   observe({
     ownerId,
     sessionId,
@@ -304,7 +300,7 @@ export class PreferenceCandidatePool {
 
     const bucket = this.bucket(ownerId)
     const at = this.now()
-    // 单槽字段按字段名定位现值，多值字段按取值定位自己那一条。
+    // 단일 필드는 필드명으로 현재 값을 찾으며, 다중 값 필드는 해당 값으로 자신의 레코드를 찾습니다.
     const existing = definition.kind === 'list'
       ? bucket.get(slotKey(field, safeValue))
       : bucket.get(field)
@@ -333,10 +329,10 @@ export class PreferenceCandidatePool {
       return created
     }
 
-    // 已被用户否决的槽位不再接受新证据。
+    // 사용자가 반박한 슬롯은 새로운 증거를 더 이상 수락하지 않습니다.
     if (existing.state === 'rejected') return null
 
-    // 证据超期：确认次数归零重新开始，避免陈旧观察被后来的偶发信号凑满。
+    // 증거 초과: 확인 횟수가 0으로 되돌아갈 때 다시 시작하여, 오래된 관측이 이후의 우연한 신호로 채워지는 것을 방지합니다.
     if (at - existing.lastAt > this.staleMs) {
       existing.confirm = 0
       existing.sessions = []
@@ -351,10 +347,10 @@ export class PreferenceCandidatePool {
       existing.sessions = sessionId ? [String(sessionId)] : []
       existing.evidence = []
       existing.firstAt = at
-      // 矛盾等于重新开始，已生效的值退回待确认。
+      // 모순은 재시작과 같으며, 이미 적용된 값은 다시 확인 상태로 되돌아갑니다.
       existing.state = 'tentative'
     } else {
-      // same 与 refine 都算同一件事的又一次确认；refine 顺带把值写得更准。
+      // same와 refine는 모두 같은 일을 다시 확인하는 것이며, refine는 값을 더 정확하게 작성합니다.
       if (link === 'refine') {
         existing.value = safeValue
         existing.key = slotKey(field, safeValue)
@@ -372,12 +368,12 @@ export class PreferenceCandidatePool {
         quote: clean(quote, MAX_EVIDENCE_CHARS),
         basis: clean(basis, MAX_BASIS_CHARS),
       })
-      // 只留最近 N 条原话；确认次数不受影响，证据强度照旧。
+      // 최근 N 개의 원문만 유지하며, 확인 횟수와 증거 강도는 그대로 유지합니다.
       if (existing.evidence.length > MAX_EVIDENCE_ITEMS) {
         existing.evidence = existing.evidence.slice(-MAX_EVIDENCE_ITEMS)
       }
     }
-    // 单槽字段的 key 可能随 refine/contradict 变了，重新落位。
+    // 단일 필드의 키가 refine/contradict로 변경될 수 있으므로, 다시 위치를 매핑합니다.
     if (!bucket.has(existing.key)) {
       for (const [key, slot] of bucket) {
         if (slot === existing) bucket.delete(key)
@@ -388,8 +384,8 @@ export class PreferenceCandidatePool {
     return existing
   }
 
-  // 多值字段超限时淘汰最弱的一条：先看确认次数，再看最后活跃时间。
-  // 不用 FIFO —— 那样会淘汰掉反复确认过的核心项，留下偶然提过一次的。
+  // 다중 값 필드가 한도를 초과할 때 가장 약한 항목을 제거합니다: 먼저 확인 횟수를 보고, 그다음 마지막 활성 시간을 봅니다. FIFO를 사용하지 않습니다 — 그렇게
+  // 하면 반복적으로 확인된 핵심 항목이 제거되고, 우연히 한 번만 언급된 항목이 남게 됩니다.
   enforceListCap(bucket, field) {
     const definition = PROFILE_FIELDS[field]
     const cap = definition?.max || MAX_LIST_ITEMS
@@ -422,7 +418,7 @@ export class PreferenceCandidatePool {
       ))
   }
 
-  // 攒够确认的槽位。晋升扫描的输入。
+  // 확인을 위한 충분한 슬롯을 모은다. 승급 스캔의 입력이다.
   promotable(ownerId) {
     return this.list(ownerId, { state: 'tentative' })
       .filter(slot => slot.ready && !this.blocked(ownerId, slot.field, slot.value))
@@ -447,7 +443,7 @@ export class PreferenceCandidatePool {
     return slot
   }
 
-  // 手工修改记忆后，丢弃修改前尚未生效的证据；这不是否决，后续新对话仍可重新学习。
+  // 수동으로 메모리를 수정한 후, 수정 전 아직 유효하지 않은 증거를 버립니다. 이는 부결이 아니며, 이후의 새로운 대화에서는 다시 학습할 수 있습니다.
   discardPending(ownerId) {
     const ownerKey = String(ownerId || '')
     const bucket = this.owners.get(ownerKey)
@@ -465,7 +461,7 @@ export class PreferenceCandidatePool {
     return discarded
   }
 
-  // 用户否决：状态置 rejected 并进黑名单，此后不再被自动晋升。
+  // 사용자가 거부: 상태를 rejected로 설정하고 블랙리스트에 추가하여 이후 자동 승급이 더 이상 수행되지 않도록 합니다.
   reject({ ownerId, field = '', value = '', key = '' }) {
     const bucket = this.bucket(ownerId)
     const normalised = normaliseValue(field, value)
@@ -479,7 +475,7 @@ export class PreferenceCandidatePool {
       slot.state = 'rejected'
       slot.resolvedAt = this.now()
       this.slotVersions.set(slot, (this.slotVersions.get(slot) || 0) + 1)
-      // 否决后不再需要保留原话
+      // 거절하면 원래 문구를 유지할 필요가 없다.
       slot.evidence = []
     }
     this.persist()
@@ -497,11 +493,11 @@ export class PreferenceCandidatePool {
     }
   }
 
-  // 可观测性入口：逐字段报告「现在攒到哪一步、还差什么」。
+  // 가시성 엔트리를 위한 단계별 보고: 현재 어느 단계까지 진행되었는지, 아직 부족한 것이 무엇인지.
   //
-  // OpenClaw #64068 的教训是零晋升可以静默持续数周而无人察觉：cron 正常跑、
-  // 耗时几毫秒、日志无异常，只是候选强度永远不够。没有这个入口就无法区分
-  // 「用户确实没有稳定偏好」和「观察链路坏了」。
+  // OpenClaw #64068에서 얻은 교훈: 제로 승급이 수주 동안 침묵하며 발견되지할 수 있다. cron은 정상 실행되고, 소요 시간은 몇 밀리초이며, 로그에는
+  // 이상 징후가 없다. 다만 후보 강도가 영원히 부족할 뿐이다. 이 엔트리가 없으면 '사용자가 실제로 안정적인 선호도를 갖지 못함'과 '관찰 링크가 고장남'을 구분할
+  // 수 없다.
   diagnose(ownerId) {
     const fields = {}
     for (const field of Object.keys(PROFILE_FIELDS)) {
@@ -524,7 +520,7 @@ export class PreferenceCandidatePool {
     const observed = this.list(ownerId)
     return {
       fields,
-      // 从未被观察到的字段：整片为 null 说明生产者可能压根没接上。
+      // 관찰되지 않은 필드: 전체가 null 이라면 프로듀서가 아예 연결되지 않았을 가능성이 있습니다.
       neverObserved: Object.keys(PROFILE_FIELDS)
         .filter(field => fields[field] === null),
       ready: observed.filter(slot => slot.ready && slot.state === 'tentative').length,

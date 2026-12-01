@@ -35,10 +35,9 @@ export function createMemoryModule({ config, logger, conversationSync, textModel
         llmCall: textModelCall,
         logger,
       })
-  // 偏好自更新：观察器从刚结束的会话里推断画像信号 → 槽位池积累跨会话确认 →
-  // 攒够后由晋升器写入 USER.md 的观察推断段。槽位池必须落盘，否则重启即清零、
-  // 跨会话确认永远攒不满。观察器需要模型，没有 API key 时它为 null，
-  // 链路退化成「只有明说路径」——槽位池与晋升器照常空转，不报错。
+  // 선호 자동 업데이트: 관찰기는 종료된 세션에서 선호 신호를 추론 → 슬롯 풀이 세션 간 확인을 누적 → 임계치 도달 시 승진기가 USER.md의 관찰 추론 섹션에
+  // 기록. 슬롯 풀은 반드시 디스크에 저장되어야 하며, 그렇지 않으면 재시작 시 초기화되어 세션 간 확인이 영원히 채워지지 않음. 관찰기는 모델이 필요하며 API 키가
+  // 없을 경우 null이 되어 연결이 '명시적 경로만'으로 퇴화됨 — 슬롯 풀과 승진기는 여전히 비어있는 상태로 작동하지만 오류는 발생하지 않음.
   let preferenceCandidates = null
   let preferencePromoter = null
   let profileObserver = null

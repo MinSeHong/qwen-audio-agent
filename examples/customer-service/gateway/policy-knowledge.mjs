@@ -1,17 +1,12 @@
-// 把 domains/*/policy.md 挂成 knowledge 检索源。
+// domains 디렉터리 아래 각 도메인의 policy.md를 knowledge 검색 소스로 등록한다.
 //
-// 【为什么不用现成的 LocalDomainKnowledgeProvider】
-// 那个依赖 DomainLibrary —— 要摘要模型跑一遍生成 gist/sections，还要一套
-// 导入管理界面。policy.md 是我们自己写的、固定的几份文件，章节标题就是
-// 天然的检索单元，不需要模型再总结一遍。
+// LocalDomainKnowledgeProvider는 DomainLibrary에 의존하며 gist/sections를 만드는 요약 모델과 별도의 가져오기 관리 화면이
+// 필요하다. 여기서는 직접 작성한 고정 policy.md 파일의 절을 제목으로 찾을 수 있으므로 다시 요약할 필요가 없다.
 //
-// 【为什么必须有这个 provider】
-// 关掉 web_search 之后模型说「我需要查一下《明远优选零售客服细则》」然后
-// 查不到 —— 那比引用昆明本地宝还糟：它只剩反问客户或凭常识编两条路。
-// 客服说出口的每个数字都该能追到细则第几行，这个 provider 就是那条链的起点。
+// web_search를 끄자 모델은 소매 고객 상담 세칙을 확인해야 한다고 말하고도 찾지 못했다. 이러면 고객에게 되묻거나 상식에 기대어 답을 지어내기 쉽다.
+// 상담에서 말하는 수치를 세칙의 특정 행까지 추적할 수 있도록 이 공급자가 검색 출발점을 제공한다.
 //
-// 检索粒度是【章节】而不是整篇：整篇 3000 字塞进上下文会挤掉对话历史，
-// 而客户问的永远是某一条（退货时限、运费谁承担）。
+// 검색 단위는 절이다. 문서 전체 3,000자를 컨텍스트에 넣으면 대화 기록이 밀려나지만 고객이 묻는 것은 반품 기한이나 배송비 부담 주체처럼 개별 항목이다.
 
 import { readFileSync } from 'node:fs'
 
@@ -28,9 +23,8 @@ const DOMAIN_FILES = Object.freeze({
   },
 })
 
-// 章节切分：## 开头的行。每节记住起始行号 ——
-// 【行号是这套东西的价值所在】模型引用一条规则时能带上「第 63 行」，
-// 事后审计能核对它有没有编。没有行号的检索等于换了个地方让它编。
+// ##로 시작하는 줄을 기준으로 절을 나누고 각 절의 시작 행 번호를 기록한다.
+// 모델이 규칙을 인용할 때 “63번째 줄”처럼 위치를 표시하면 나중에 원문과 대조해 검증할 수 있다. 행 번호가 없는 검색 결과만으로는 지어낸 답을 확인하기 어렵다.
 function splitSections(text, { domain, title }) {
   const lines = text.split(/\r?\n/)
   const sections = []
@@ -47,7 +41,7 @@ function splitSections(text, { domain, title }) {
       continue
     }
     if (current) current.body.push(line)
-    // 标题之前的开头几行（文件说明）不进任何章节 —— 它们不是规则。
+    // 파일 설명 (제목 이전의 첫 몇 줄)은 어떤 장에도 포함되지 않습니다 — 규칙이 아닙니다.
   }
   if (current) sections.push(current)
 
@@ -57,14 +51,13 @@ function splitSections(text, { domain, title }) {
     documentTitle: title,
     heading: section.heading,
     startLine: section.startLine,
-    // 末尾空行去掉，但保留内部换行 —— 表格靠它才能读。
+    // 마지막 줄의 빈 줄은 제거하되 내부 줄바꿈은 유지합니다. 표가 이를 통해 가독성을 확보하기 때문입니다.
     text: section.body.join('\n').replace(/\n+$/, ''),
   }))
 }
 
-// 打分只用字符命中，不做向量。理由和 surfaces.mjs 那边一样：
-// 能用规则的地方不该交给模型。policy 只有十来个章节，
-// 关键词命中足够把「退货时限」和「运费」分开。
+// surfaces.mjs와 마찬가지로 규칙으로 처리할 수 있는 부분은 모델에 맡기지 않는다. policy에는 장이 열 개 남짓이어서 벡터 검색 없이 문자 일치
+// 점수만으로도 반품 기한과 배송비를 구분할 수 있다.
 function score(section, query) {
   const needle = query.replace(/\s+/g, '')
   if (!needle) return 0
@@ -72,17 +65,15 @@ function score(section, query) {
   const body = section.text.replace(/\s+/g, '')
 
   let hits = 0
-  // 【标题命中权重高于正文】
-  // 实测证据：查「身份核验」时，「九、转人工」那节正文里反复出现这四个字，
-  // 不加权它会排在「一、身份核验」前面。
-  //   无加权  九、转人工  |  一、身份核验
-  //   有加权  一、身份核验  |  九、转人工
+  // 제목 일치에 본문보다 높은 가중치를 준다. 실제로 “본인 확인”을 검색하면 해당 표현이 9절 상담원 연결의 본문에도 반복되어, 가중치가 없을 때는 본인 확인을
+  // 다루는 1절보다 먼저 나왔다.
+  //   제목 가중치 미적용 시 순위: 9절 상담원 연결, 1절 본인 확인.
+  //   제목 가중치 적용 시 순위: 1절 본인 확인, 9절 상담원 연결.
   for (const char of new Set(needle)) {
     if (heading.includes(char)) hits += 3
     if (body.includes(char)) hits += 1
   }
-  // 整串命中额外加分 —— 「身份核验」四个字连着出现在标题里，
-  // 比四个字分散命中在正文里可信得多。
+  // 전체 문맥에서 추가 점수 부여 — 제목에「신분 확인」네 글자가 연속으로 등장하는 경우, 본문에 산발적으로 등장하는 것보다 신뢰도가 훨씬 높음.
   if (heading.includes(needle)) hits += 20
   if (body.includes(needle)) hits += 8
   return hits
@@ -91,15 +82,14 @@ function score(section, query) {
 export class PolicyKnowledgeProvider {
   #sections
 
-  // 【一个网关只服务一个域】
-  // 第一版把两个域的章节都装进来，实测零售会话查「运费谁承担」时
-  // 第二条返回了航空的「免费托运行李额」—— 因为「费」「额」这些字两边都有。
+  // 게이트웨이 하나는 도메인 하나만 담당한다. 초기 버전은 두 도메인의 문서를 함께 불러와 소매 대화에서 배송비 부담자를 조회했을 때 두 번째 결과로 항공사의 무료
+  // 위탁 수하물 한도가 나왔다. 두 항목의 원문에 같은 글자가 들어 있기 때문이다.
   //
-  // 混域不只是排序噪声：零售客服看到航空细则，就有可能拿航空的规则答零售的问题。
-  // 客服的信息边界要封闭到域这一层，不只是「不许上网」。
+  // 도메인이 섞이면 순위만 바뀌는 것이 아니다. 소매 상담원이 항공 세칙으로 소매 질문에 답할 수 있다. 외부 인터넷 접속뿐 아니라 해당 도메인의 자료만 조회하도록
+  // 출처를 제한해야 한다.
   //
-  // 域由环境变量定，和 gateway/assistant/<domain>.md 那份人设配套 ——
-  // 一个进程一个域，换域重启，不在运行时切。
+  // 도메인은 환경 변수로 결정되며, `gateway/assistant/<domain>.md` 파일에 정의된 페르소나와 매칭됩니다. 하나의 프로세스당 하나의 도메인이며,
+  // 도메인을 변경하려면 프로세스를 재시작해야 합니다. 실행 중에는 도메인 전환이 불가능합니다.
   constructor({ domain = process.env.CS_DOMAIN || 'retail' } = {}) {
     const file = DOMAIN_FILES[domain]
     if (!file) {
@@ -124,10 +114,9 @@ export class PolicyKnowledgeProvider {
       : { status: 'unconfigured', detail: '没有装载到任何 policy 章节' }
   }
 
-  // 【协议要求的方法名是 retrieve，不是 search】
-  // 第一版写成 search，装配时直接抛
+  // 프로토콜에 정의된 메서드 이름은 `retrieve`이며, 첫 번째 버전에 `search`로 작성되어 조립 시 예외가 발생했습니다.
   // 「KnowledgeRetrievalProvider is missing required methods: retrieve」。
-  // 契约在 server/src/frontend/knowledge/retrieval-provider.mjs:83。
+  // 계약은 `server/src/frontend/knowledge/retrieval-provider.mjs` 파일의 83번째 줄에 있습니다.
   async retrieve(request = {}, { ownerId } = {}) {
     void ownerId
     const query = String(request.query || '').trim()
@@ -142,14 +131,12 @@ export class PolicyKnowledgeProvider {
     return {
       results: ranked.map(({ section }) => ({
         id: section.id,
-        // 【原文一字不改地交回去】不做摘要、不做改写。
-        // 摘要一次就多一次失真机会，而这份文本的全部价值在于它是权威原文。
+        // 권위 있는 원문을 한 글자도 바꾸지 않고 반환한다. 요약이나 의역을 거칠 때마다 원문이 달라질 수 있다.
         content: `《${section.documentTitle}》${section.heading}（第 ${section.startLine} 行起）\n\n${section.text}`,
         source: {
           id: section.id,
           title: `${section.documentTitle} · ${section.heading}`,
-          // 不放 uri：本机路径是私有地址，协议会丢弃它。
-          // locator 是协议给「非公开位置」留的字段。
+          // 로컬 경로는 비공개 주소여서 프로토콜이 uri 값을 버린다. 비공개 위치를 위한 필드인 locator에 담는다.
           locator: `domains/${section.domain}/policy.md#L${section.startLine}`,
           mimeType: 'text/markdown',
         },
@@ -162,7 +149,7 @@ export class PolicyKnowledgeProvider {
     }
   }
 
-  // 给测试和探针用，不属于协议。
+  // 테스트 및 프로브에 사용되며, 프로토콜에 속하지 않습니다.
   sections() {
     return this.#sections
   }

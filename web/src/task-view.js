@@ -1,4 +1,5 @@
 import { t } from './i18n.js'
+import { gatewayErrorLabel } from './presentation.js'
 import { taskHasArtifacts } from './task-artifacts.js'
 
 export function phaseForTask(task) {
@@ -96,7 +97,7 @@ export function taskDetail(task) {
     return task.authorization.summary || t('后台正在请求执行权限')
   }
   if (task.phase === 'scheduled') return taskScheduleDetail(task)
-  if (task.error) return task.error
+  if (task.error) return gatewayErrorLabel(task.error)
   if (task.phase === 'cancelled') return t('这项工作已停止')
   if (task.phase === 'queued') return task.objective
   if (task.phase === 'finalizing') return t('项目结果已返回，协调 Agent 正在整理')
@@ -119,7 +120,7 @@ export function taskDetail(task) {
       || t('正在执行任务')
   }
   if (activity.kind === 'tool') {
-    if (activity.label) return activity.label
+    if (activity.label) return t(activity.label)
     if (activity.category === 'image') return t('正在生成图片')
     if (activity.category === 'search') return t('正在查询相关信息')
     if (activity.category === 'read') return t('正在读取相关内容')

@@ -29,16 +29,17 @@ function markup(authorization = {}) {
   }))
 }
 
-test('permission buttons are short in both languages and retain session scope in accessible hints', () => {
-  for (const [lang, labels, scope] of [
-    ['zh', ['允许此任务', '始终允许', '拒绝'], '本会话后续权限请求自动允许'],
-    ['en', ['Allow task', 'Always allow', 'Deny'], 'Automatically allow later permission requests in this session'],
+test('localized permission buttons retain session scope in accessible hints', () => {
+  for (const [lang, labels, scope, separator] of [
+    ['zh', ['允许此任务', '始终允许', '拒绝'], '本会话后续权限请求自动允许', '：'],
+    ['en', ['Allow task', 'Always allow', 'Deny'], 'Automatically allow later permission requests in this session', ': '],
+    ['ko', ['이 작업 허용', '항상 허용', '거부'], '이 대화에서 이후의 권한 요청을 자동으로 허용합니다', '. '],
   ]) {
     setRuntimeLanguage(lang)
     const html = markup()
     assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]), labels)
     assert.ok(html.includes(`title="${scope}"`))
-    assert.ok(html.includes(`aria-label="${labels[1]}：${scope}"`))
+    assert.ok(html.includes(`aria-label="${labels[1]}${separator}${scope}"`))
     assert.match(html, /role="group"/)
   }
 })

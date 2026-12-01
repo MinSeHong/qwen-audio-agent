@@ -65,8 +65,8 @@ try {
     owner: process.env.QWEN_AUDIO_GATEWAY_OWNER
       || (process.env.QWEN_AUDIO_AGENT_DESKTOP === '1' ? 'desktop' : 'cli'),
   })
-  // 切换/新装后台后把已装技能补齐。日常是毫秒级本地 diff；仅确实
-  // 缺失时同步跑一次 skills.sh，保证后台首次扫描前技能已就位。
+  // 백그라운드 전환 또는 새로 설치 후 기존 스킬을 보충합니다. 일상적으로는 밀리초 단위 로컬 diff를 수행하며, 실제로 누락된 경우에만 한 번만 skills.sh를
+  // 동기화 실행하여 백그라운드가 첫 번째 스캔 전에 스킬이 준비되도록 보장합니다.
   try {
     const backfill = ensureBackendSkills({ protocol: process.env.AGENT_PROTOCOL })
     if (backfill.refreshed) {
@@ -80,7 +80,7 @@ try {
       logger.warn('skills.backfill_failed', failure)
     }
   } catch (error) {
-    // 离线等失败不阻塞语音网关启动；技能可下次启动再补。
+    // 오프라인 대기 실패 시 음성 게이트웨이 시작을 차단하지 않음; 스킬은 다음 시작 시 보충 가능.
     logger.warn('skills.backfill_failed', { error })
   }
   backendRuntime = await startManagedBackend({ root, logger })

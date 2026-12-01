@@ -581,8 +581,7 @@ test('does not evict pending notifications to satisfy delivered history limit', 
 })
 
 test('keeps a delivered task reachable the next day but drops it after the window', async () => {
-  // 语音场景里「周五派的活周一问」很常见，隔天还能查到状态是这个 TTL 的用途。
-  // 这里不写死毫秒数，只锁「跨天仍在、超窗即走」这条语义。
+  // 금요일에 맡긴 작업을 월요일에 조회하는 경우처럼, 이 TTL은 날짜가 바뀌어도 작업 상태를 확인할 수 있게 한다. 밀리초 값 대신 보존 기간 안팎에서의 동작을 검증한다.
   const manager = new TaskManager()
   const day = 86_400_000
   const [next, expired] = await Promise.all(['隔天问', '很久以前'].map(async objective => {
@@ -595,12 +594,12 @@ test('keeps a delivered task reachable the next day but drops it after the windo
     await manager.wait(task.id)
     return task
   }))
-  // 通知已送达才会走 terminalTtlMs；未送达的走 pendingNotificationTtlMs
+  // 알림을 전달한 작업에는 terminalTtlMs를, 아직 전달하지 않은 작업에는 pendingNotificationTtlMs를 적용한다.
   for (const task of [next, expired]) {
     manager.tasks.get(task.id).notificationStatus = 'delivered'
   }
-  // 用 2 天前而不是 1 天前：判断是 age > ttl，1 天前正好卡在等号上，
-  // 24 小时与 3 天两种配置都不会删，那样这条测试就锁不住任何东西。
+  // 만료 조건이 age > ttl이므로 하루 전은 정확히 경계에 걸린다. 이틀 전의 기록을 사용한다.
+  // 그렇지 않으면 보존 기간이 24시간이든 3일이든 삭제되지 않아 두 경우를 구별할 수 없다.
   manager.tasks.get(next.id).completedAt = Date.now() - day * 2
   manager.tasks.get(expired.id).completedAt = Date.now() - day * 4
 

@@ -23,7 +23,7 @@ export function avatarVisualState(avatar) {
   if (connection === 'connected') {
     if (avatar?.playback === 'speaking') return 'speaking'
     // The session stays connected while the mic is muted, so a muted avatar is
-    // 待命 (idle), not 正在听 (listening) — it is not capturing speech.
+    // 음성을 수집하지 않으므로 듣는 중(listening)이 아닌 대기(idle) 상태로 표시한다.
     return avatar?.micEnabled ? 'listening' : 'idle'
   }
   if (connection === 'connecting') return 'connecting'

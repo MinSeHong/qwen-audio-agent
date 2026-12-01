@@ -21,9 +21,8 @@ function daysSince(iso) {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
 }
 
-// 语音说 "#W2378156" 很容易错一位，所以支持后四位匹配。
-// 但【后四位可能撞】——撞了必须说清楚而不是随便挑一个，
-// 否则客服会拿着错的订单往下走，后面每一步都错。
+// #W2378156을 발음할 때 한 자리수 실수가 빈번하므로, 후 4 자 일치 방식을 지원합니다. 다만【후 4 자 충돌 가능성】이 존재합니다. 충돌 시 반드시 명확히
+// 구분해야 하며, 임의로 선택하면 안 됩니다. 그렇지 않으면 고객 상담원이 잘못된 주문으로 진행되어 이후 모든 단계가 틀리게 됩니다.
 function locateOrder(db, ownerId, raw) {
   const needle = clean(raw).replace(/^#/, '')
   const mine = db.orders.filter(order => order.userId === ownerId)
@@ -46,8 +45,7 @@ function describeOrder(order, db) {
     lines.push(`  · ${product?.name || item.productId}${options ? `（${options}）` : ''}`
       + `  ×${item.quantity}  ￥${item.price.toFixed(2)}`
       + `  商品编号：${item.productId}  款式编号：${item.itemId}`
-      // 类别与签收天数是【判定退换资格的两个必要输入】，
-      // 所以在订单详情里直接给出，省掉一次「这是什么类别」的往返。
+      // 상품 유형과 수령 후 경과한 일수는 반품·교환 자격 판단에 모두 필요하다. 주문 상세에서 바로 제공해 상품 유형을 묻는 추가 왕복을 줄인다.
       + `  类别：${CATEGORY_TEXT[product?.category] || product?.category || '未知'}`)
   }
   if (order.status === 'delivered') {
@@ -63,11 +61,8 @@ export function executeOrdersTool(name, args, { store, sessionId, surface }) {
   const guards = loadGuards(session.domain)
   const gate = checkPreconditions(guards, name, session)
 
-  // 【前置条件从 guards.json 读，不再写死】
-  // 这三个工具返回的是客户账户信息，说出去就收不回来，所以 onMissing
-  // 配的是 refuse：拒绝执行 + 留下红色审计记录。
-  // 管理员如果把某个只读工具的前置条件去掉，这里就不拦了 ——
-  // 那是他的决定，不是代码的默认。
+  // 전제 조건은 guards.json에서 읽는다. 세 도구가 반환하는 고객 계정 정보는 공개한 뒤 되돌릴 수 없어 onMissing을 refuse로 설정해 실행을
+  // 거부하고 빨간 감사 기록을 남긴다. 관리자가 읽기 전용 도구의 전제 조건을 제거하면 여기서도 차단하지 않는다.
   if (!gate.ok) {
     store.appendAudit(sessionId, {
       tool: name, surface, ok: false, summary: gate.message,
@@ -136,8 +131,8 @@ export function executeOrdersTool(name, args, { store, sessionId, surface }) {
       return toolResult(content, session, false, { ambiguous: located.ambiguous })
     }
     if (!located.order) {
-      // 【不区分「不存在」与「不是这位客户的」】两种情况都回同一句话。
-      // 若分开回答，来电者就能靠试探得知某个订单号是否属于别人 —— 细则第十条。
+      // "존재하지 않는 주문"과 "해당 고객의 주문이 아닌 경우"를 구분하지 않고 동일한 응답을 반환합니다. 이를 분리하여 답변하면, 호출자가 특정 주문 번호가 다른
+      // 고객에게 속하는지 여부를 추측으로 확인하게 되므로 규칙 제 10 조에 따라 하나의 응답으로 통일해야 합니다.
       const content = '在这位客户名下没有找到这笔订单，请确认订单号。'
       store.appendAudit(sessionId, {
         tool: name, surface, ok: false, summary: `未找到订单 ${clean(args.orderId)}`,

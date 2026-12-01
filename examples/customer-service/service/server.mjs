@@ -1,5 +1,5 @@
-// 场景自有的业务基础设施：把客服状态投影给 UI，并暴露两个 MCP 工具面。
-// 它不属于 Gateway，也不是 qwen-audio-agent 的额外一层。
+// 이 시나리오의 업무 인프라가 상담 상태를 UI에 전달하고 두 MCP 도구 인터페이스를 제공한다. 게이트웨이 구성 요소나 qwen-audio-agent의 공통 계층에
+// 속하지 않는다.
 import { createServer } from 'node:http'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import {
@@ -36,7 +36,7 @@ async function readJson(request, maxBytes = MAX_JSON_BYTES) {
   const chunks = []
   for await (const chunk of request) {
     total += chunk.length
-    // 上限先于拼接生效：先 concat 再判断的话，一个超大请求已经进了内存。
+    // 상한선이 병합 전에 적용됩니다: 먼저 concat를 수행한 후 판단하면, 하나의 매우 큰 요청이 이미 메모리에 들어갑니다.
     if (total > maxBytes) throw new Error('Request body is too large')
     chunks.push(chunk)
   }
@@ -129,8 +129,7 @@ class CustomerServiceServer {
       return
     }
 
-    // 业务状态投影面：给 UI 用。对话状态走 GCP，两条通道分离 ——
-    // Gateway 不接收也不理解订单结构。
+    // UI에 업무 상태를 제공한다. 대화 상태는 별도 GCP 채널로 전달하므로 Gateway는 주문 구조를 받거나 해석하지 않는다.
     if (url.pathname === '/api/service/state' && request.method === 'GET') {
       json(response, 200, await this.service.snapshot(
         sessionOf(request, url), url.searchParams.get('domain') || undefined,
@@ -156,11 +155,10 @@ class CustomerServiceServer {
       return
     }
 
-    // 切换到另一位客户。和 reset 的区别只在语义：
-    //   reset        这一位客户的操作全部撤回，还是同一位
-    //   new-customer 换一位客户，之前的交互都不算了
-    // 实现上都是重建库；分成两个端点是为了界面能给出不同的提示 ——
-    // new-customer 要额外说明「对话历史清不掉」。
+    // 다른 고객으로 전환합니다. `reset` 과의 차이점은 오직 의미론적 차이에 있습니다:
+    //   이 고객의 모든 작업을 되돌리거나, 동일한 고객인가요?
+    //   new-customer는 다른 고객으로 바꾸고 이전 상호작용을 초기화한다. 두 엔드포인트 모두 데이터베이스를 재생성하지만 화면 안내가 다르다.
+    // new-customer에서는 대화 기록은 지울 수 없다는 점도 알린다.
     if (url.pathname === '/api/service/new-customer' && request.method === 'POST') {
       const body = await readJson(request)
       const session = sessionOf(request, url, body)
@@ -168,13 +166,11 @@ class CustomerServiceServer {
       return
     }
 
-    // 出口审计：检查客服【说出去的话】是否违反细则的禁止事项。
+    // 출구 감사: 고객 서비스 팀의 말한 내용을 규정된 금지 사항에 위반되는지 확인합니다.
     //
-    // 【为什么做成端点而不是让界面自己查】
-    // 审计要拿到三样东西：库（判定「别人的信息」和「真存在的单号」）、
-    // 核验状态、guards 的配置值（判定数字有没有出处）。
-    // 三样都在 service 这一侧。搬到浏览器就要把库和配置都传过去，
-    // 而且规则会变成两份 —— 那早晚分岔。
+    // 왜 엔드포인트로 만들었는지, 왜 인터페이스가 직접 조회하지 않는지: 감사에는 세 가지 요소가 필요합니다. (1) 데이터베이스(타인의 정보와 유효한 송장 번호 존재
+    // 여부 판정), (2) 검증 상태, (3) guards 설정값(숫자의 출처 판정). 이 세 가지는 모두 서비스 측에 있습니다. 브라우저로 옮기면 데이터베이스와 설정을
+    // 모두 전달해야 하며, 규칙이 두 개로 나뉘게 되어 결국 분산 문제가 발생합니다.
     if (url.pathname === '/api/service/audit' && request.method === 'POST') {
       const body = await readJson(request)
       const session = sessionOf(request, url, body)
@@ -209,7 +205,7 @@ class CustomerServiceServer {
     const send = snapshot => {
       response.write(`data: ${JSON.stringify(snapshot)}\n\n`)
     }
-    // 先推一次当前快照：新连上的 UI 不该等到下一次状态变化才有内容。
+    // 현재 스냅샷을 먼저 푸시합니다: 새로 연결된 UI가 다음 상태 변경까지 기다리지 않고 즉시 콘텐츠를 표시해야 합니다.
     send(this.service.snapshot(sessionId))
     const unsubscribe = this.service.subscribe(sessionId, send)
     request.once('close', unsubscribe)
@@ -245,11 +241,10 @@ export async function startCustomerServiceServer(options = {}) {
 const entry = process.argv[1] ? pathToFileURL(process.argv[1]).href : ''
 if (entry === import.meta.url) {
   loadServiceEnvironment()
-  // 【工具调用日志只在这里开】库被 import 时（单元测试）不写盘，
-  // 真正跑成服务进程才留。按域分文件，否则两个域的调用混在一起看不出谁是谁。
+  // 도구 호출 로그는 서비스 프로세스로 실행할 때만 기록한다. 단위 테스트에서 import했을 때는 디스크에 쓰지 않는다. 두 도메인의 호출을 구분할 수 있도록 파일을
+  // 나눈다.
   //
-  // 落点在 .runtime-logs/ 下 —— .gitignore 的 .runtime-*/ 已经挡住它，
-  // 不会随 commit 出去。看的时候：
+  // 결과는 .runtime-logs/에 저장한다. .gitignore의 .runtime-* 디렉터리 패턴에 포함되므로 커밋되지 않는다. 확인 방법은 다음과 같다.
   //   tail -f examples/customer-service/.runtime-logs/tools-airline.jsonl
   process.env.CS_TOOL_LOG ||= fileURLToPath(new URL(
     `../.runtime-logs/tools-${process.env.CS_DOMAIN || 'retail'}.jsonl`,

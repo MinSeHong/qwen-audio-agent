@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GatewayClient } from 'qwen-audio-agent/gateway-client-sdk'
 import { acceptsGatewayVoiceState } from 'qwen-audio-agent/gateway-client-state'
@@ -154,7 +155,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
           stopCapture(runtime)
           runtime.gateway.send({ type: 'input.mute' })
           setMicEnabled(false)
-          setError('麦克风网络积压，已停止采集，请重新开启。')
+          setError(ui('麦克风网络积压，已停止采集，请重新开启。'))
           return
         }
         runtime.gateway.send({ type: 'input_audio_buffer.append', audio: base64(event.data) })
@@ -174,7 +175,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
       setMicEnabled(true)
     } catch (cause) {
       media?.getTracks().forEach(track => track.stop())
-      if (stillCurrent()) setError(cause?.message || '无法开启麦克风。')
+      if (stillCurrent()) setError(cause?.message || ui('无法开启麦克风。'))
     } finally {
       if (stillCurrent()) runtime.micPending = false
     }
@@ -200,7 +201,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
       resume = context.resume()
     } catch (cause) {
       setState('error')
-      setError(cause?.message || '当前浏览器不支持音频播放。')
+      setError(cause?.message || ui('当前浏览器不支持音频播放。'))
       return
     }
     const runtime = { context, closed: false, connecting: true, micEpoch: 0 }
@@ -219,7 +220,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
     try {
       await resume
       if (!current()) return
-      if (context.state !== 'running') throw new Error('请点击连接以启用浏览器音频。')
+      if (context.state !== 'running') throw new Error(ui('请点击连接以启用浏览器音频。'))
       const adapter = getRendererAdapter(config.renderer?.id || 'dhav')
       const player = await adapter.createPlayer({
         audioContext: context,
@@ -244,19 +245,19 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
         sendGateway: event => runtime.gateway?.send(event) || false,
         onError: error => {
           if (!current()) return
-          fail(error?.message || '数字人播放失败，请重新连接。')
+          fail(error?.message || ui('数字人播放失败，请重新连接。'))
         },
         onStatus: status => {
           if (!current()) return
           if (status.state === 'rendering') setError(null)
           setAvatarState(status.state === 'idle' ? null : status)
           setPlayback(status.state === 'speaking' ? 'speaking' : 'idle')
-          if (status.state === 'error') setError(status.reason || '数字人播放失败，请重试。')
+          if (status.state === 'error') setError(status.reason || ui('数字人播放失败，请重试。'))
         },
       })
       runtime.controller = controller
       runtime.connectTimeout = setTimeout(() => {
-        fail('数字人服务连接超时，请重试。')
+        fail(ui('数字人服务连接超时，请重试。'))
       }, adapter.connectTimeoutMs || 12_000)
       const connectGateway = () => {
         if (!current() || runtime.gateway) return
@@ -285,7 +286,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
                 setMicEnabled(false)
                 gateway.send({ type: 'input.suspend.ack', owner: event.owner })
               }
-              if (event.type === 'voice.deactivated') fail('当前会话的语音控制权已转移，请重新连接。')
+              if (event.type === 'voice.deactivated') fail(ui('当前会话的语音控制权已转移，请重新连接。'))
             },
             onStatus: status => {
               if (!current()) return
@@ -297,7 +298,7 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
                   void toggleMic()
                 }
               } else if (['disconnected', 'unavailable', 'occupied', 'replaced', 'revoked'].includes(status.state)) {
-                fail(status.state === 'occupied' ? '会话已被其他客户端使用，请选择新会话。' : 'Gateway 连接已断开，请重新连接。')
+                fail(status.state === 'occupied' ? ui('会话已被其他客户端使用，请选择新会话。') : ui('Gateway 连接已断开，请重新连接。'))
               }
             },
           })
@@ -325,8 +326,8 @@ export function useDualConnection({ sessionId, config, image, autoMic = false })
         controller.rendererDisconnected('renderer_disconnected')
         if (!current()) return
         setRendererAvailable(false)
-        if (!runtime.gateway?.ready) fail('数字人服务连接失败，请重试。')
-        else setError('数字人服务已断开，请点击重新连接。')
+        if (!runtime.gateway?.ready) fail(ui('数字人服务连接失败，请重试。'))
+        else setError(ui('数字人服务已断开，请点击重新连接。'))
       }
       renderer.onclose = rendererLost
       renderer.onerror = rendererLost

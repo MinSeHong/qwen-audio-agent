@@ -227,6 +227,7 @@ test('an explicitly empty key and backend override stale process values', () => 
 test('reads, normalizes, and persists the desktop language', () => {
   assert.equal(parseSettings('QWEN_AUDIO_DESKTOP_LANGUAGE=en\n').language, 'en')
   assert.equal(parseSettings('QWEN_AUDIO_DESKTOP_LANGUAGE=zh-TW\n').language, 'zh-CN')
+  assert.equal(parseSettings('QWEN_AUDIO_DESKTOP_LANGUAGE=ko-KR\n').language, 'ko')
   assert.equal(parseSettings('QWEN_AUDIO_DESKTOP_LANGUAGE=invalid\n').language, 'auto')
   assert.match(
     updateSettingsContent('', { language: 'en' }),
@@ -263,7 +264,7 @@ test('reads, updates, and disables desktop auto hide', () => {
 })
 
 test('reads, updates, and falls back the orb skin selection', () => {
-  // 新配置：QWEN_AUDIO_ORB_SKIN 直接生效，写回不碰旧 orbStyle 行。
+  // 새 설정에서는 QWEN_AUDIO_ORB_SKIN을 바로 적용하며 저장 시 기존 orbStyle 항목을 유지한다.
   const content = updateSettingsContent(
     'QWEN_AUDIO_ORB_STYLE=goo\n',
     { orbSkin: 'firefly--lingxiaotian' },
@@ -272,10 +273,10 @@ test('reads, updates, and falls back the orb skin selection', () => {
   assert.match(content, /QWEN_AUDIO_ORB_STYLE=goo/)
   assert.equal(parseSettings(content).orbSkin, 'firefly--lingxiaotian')
 
-  // 旧配置只有 orbStyle 时收敛为 orbSkin。
+  // 기존 설정에 orbStyle만 있으면 orbSkin으로 가져온다.
   assert.equal(parseSettings('QWEN_AUDIO_ORB_STYLE=goo\n').orbSkin, 'goo')
 
-  // 非法 id 回退 fluid；空值回退 orbStyle。
+  // 잘못된 ID는 fluid로, 빈 값은 orbStyle로 대체한다.
   assert.equal(
     parseSettings('QWEN_AUDIO_ORB_SKIN=../escape\n').orbSkin,
     'fluid',
@@ -568,7 +569,7 @@ test('desktop settings expose external backend connection controls', () => {
   assert.doesNotMatch(html, />空闲休眠</)
   assert.doesNotMatch(html, />自动隐藏</)
   assert.doesNotMatch(html, />全局快捷键</)
-  // 后台 Agent 选项按本机可用性动态渲染到可搜索选择器。
+  // 기기에 설치된 백엔드 상태에 따라 검색 가능한 선택 목록을 렌더링한다.
   assert.match(html, /id="backend-picker-trigger"/)
   assert.match(html, /aria-haspopup="listbox"/)
   assert.match(html, /id="backend-search"/)
@@ -580,9 +581,9 @@ test('desktop settings expose external backend connection controls', () => {
     'utf8',
   )
   assert.match(settingsRenderer, /backendPickerName\.title = backendPickerName\.textContent/)
-  assert.match(settingsRenderer, /name\.title = state\.label/)
+  assert.match(settingsRenderer, /name\.title = name\.textContent/)
   assert.match(settingsRenderer, /status\.title = status\.textContent/)
-  // 版本与自动更新状态由主进程推送渲染
+  // 주 프로세스가 전달한 버전과 자동 업데이트 상태를 표시한다.
   assert.match(html, /id="updater-status"/)
   assert.match(html, /id="check-updates"/)
   assert.match(html, /<script src="\.\/settings\.js" type="module"><\/script>/)
@@ -643,8 +644,8 @@ test('applies a saved settings patch to the live environment', () => {
     QWEN_AUDIO_REALTIME_MODEL: 'old-model',
     UNRELATED: 'kept',
   }
-  // 只写回本次保存的字段：config.env 只填充未设置的槽位，不同步会让
-  // 本进程继续沿用首次加载的旧值，刚保存的 Key 看起来像被忽略。
+  // 저장한 필드만 현재 프로세스에 반영한다.
+  // config.env는 비어 있는 값만 채우므로 동기화하지 않으면 새 키를 저장한 뒤에도 이전 값이 사용된다.
   applySettingsEnvironment({ realtimeApiKey: 'fresh-key' }, env)
   assert.equal(env.QWEN_AUDIO_REALTIME_API_KEY, 'fresh-key')
   assert.equal(env.QWEN_AUDIO_REALTIME_MODEL, 'old-model')

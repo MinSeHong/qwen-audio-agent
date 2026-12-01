@@ -28,9 +28,7 @@ export function insertByTurn(items, message) {
   if (matching.length) {
     insertAt = message.role === 'user' ? matching[0] : matching.at(-1) + 1
   } else {
-    // 只有语音 turn 自带可比较的时间戳；文字 turn（text_*）无法定时，
-    // 按到达顺序追加，且不参与时间比较——否则文字轮会被误判为
-    // “最晚”，导致后续语音消息全部插到列表顶部。
+    // 음성 차례에만 비교 가능한 타임스탬프가 있다. 텍스트 차례(text_*)는 도착순으로 추가하고 시간 비교에서 제외해야 이후 음성 메시지가 맨 위로 이동하지 않는다.
     const timestamp = turnTimestamp(message.turnId)
     insertAt = Number.isFinite(timestamp)
       ? items.findIndex(item => {

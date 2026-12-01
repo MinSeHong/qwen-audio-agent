@@ -107,8 +107,8 @@ jobs:
       # This builds unsigned into a temporary directory and uses isolated data.
       - if: ${{ matrix.os != 'ubuntu-latest' && matrix.node == '22.22.2' }}
         run: npm run test:desktop-package
-      # 真实消费者验收：打包 → 装进只含已声明依赖的裸消费者 → CLI 与
-      # Gateway 契约全链路。跑在基线 Node 上，一并证明基线可用。
+      # 실제 소비자 검증: 패키징 → 선언된 의존성만 포함된 순수 소비자 내로 로드 → CLI와 게이트웨이 간 계약의 엔드투엔드 테스트. 베이스라인 노드에서 실행하여
+      # 베이스라인의 가용성을 동시에 입증합니다.
       - if: ${{ matrix.os == 'ubuntu-latest' && matrix.node == '22.22.2' }}
         run: QWEN_AUDIO_CONSUMER_PROBE=1 node --test test/consumer-install.test.mjs
       - run: node scripts/verify-package.mjs

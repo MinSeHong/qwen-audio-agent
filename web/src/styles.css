@@ -523,11 +523,20 @@ header {
 .status i.speaking { background: #9a7dff; box-shadow: 0 0 12px #9a7dff; }
 .status i.error { background: #ff6f78; box-shadow: 0 0 12px #ff6f78; }
 header button { padding: 9px 13px; border-radius: 10px; color: #ddd; border: 1px solid #ffffff18; background: #ffffff08; }
+.language-select {
+  font: inherit;
+  font-size: 12px;
+  color: #ddd;
+  border: 1px solid #ffffff29;
+  border-radius: 8px;
+  padding: 7px 4px;
+  background: #18191e;
+}
 header .voice.active, header .video-toggle.active { color: white; border-color: #785cf4; background: #785cf4; }
 header .voice.waiting { color: #ded5ff; border-color: #927cf480; }
 header .ghost.active { color: white; border-color: #785cf480; background: #785cf42e; }
 
-/* 资料库面板：夹在 header 与主对话区之间，可折叠，不抢对话的位置 */
+/* 자료실 패널은 헤더와 대화 영역 사이에서 접고 펼칠 수 있다. */
 .knowledge-panel {
   flex: 0 0 auto;
   max-height: 44dvh;
@@ -1705,6 +1714,7 @@ article.user .message-body .inline-code { background: #5e44c9; color: #f0eaff; }
 
 @media (max-width: 600px) {
   header { padding: 0 14px; }
+  .app:not(.desktop-conversation-panel) > header { flex-wrap: wrap; height: auto; padding-block: 8px; gap: 8px; }
   .brand small, header .ghost, .backend, .model-status small { display: none; }
   .model-status { max-width: min(42vw, 220px); }
   .workspace { padding: 24px 0 14px; }

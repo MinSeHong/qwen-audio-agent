@@ -205,8 +205,8 @@ if (
     `不支持的后台权限模式：${requestedBackendPermissionMode}（可选 native、full）`,
   )
 }
-// 无权限审批机制的后台（alwaysFullPermission，如 Pi）无论配置什么都以
-// full 运行，这里直接归一化为真实生效的模式，健康状态据此上报。
+// 권한 승인 절차가 없는 백엔드(alwaysFullPermission, 예: Pi)는 설정과 관계없이 full로 실행된다. 실제 적용되는 모드로 정규화해 상태
+// 검사에도 같은 값을 보고한다.
 const backendPermissionMode = effectiveBackendPermissionMode(
   configuredAgentProtocol,
   requestedBackendPermissionMode,
@@ -592,9 +592,9 @@ export const config = {
     runtimeEnvironment.stateDirectory,
     'memory-audit.jsonl',
   ),
-  // 偏好自更新：从对话里观察反复出现的表达偏好，攒够跨会话确认后写入 USER.md
-  // 的观察推断段。默认关闭 —— 它会自动改写用户档案，先让愿意尝试的用户显式开启。
-  // 复用 memoryModel / memoryBaseUrl / memoryApiKey，不额外要一套凭据。
+  // 선호 자동 업데이트: 대화에서 반복적으로 나타나는 선호도를 관찰하여, 여러 세션에 걸쳐 확인된 후 USER.md의 관찰 추론 섹션에 기록합니다. 기본적으로는
+  // 비활성화되어 있으며, 사용자의 프로필을 자동으로 수정하므로 이를 시도하려는 사용자가 명시적으로 활성화해야 합니다. memoryModel / memoryBaseUrl
+  // / memoryApiKey를 재사용하며 별도의 인증 정보를 요구하지 않습니다.
   preferenceLearningEnabled: String(
     process.env.QWEN_AUDIO_PREFERENCE_LEARNING || 'off',
   ).toLowerCase() === 'on',
@@ -602,9 +602,9 @@ export const config = {
     runtimeEnvironment.stateDirectory,
     'preference-candidates.json',
   ),
-  // 会话摘要：每场会话结束时记一条「聊了哪些话题 + 一句要点」，供用户日后问
-  // 「前几天我们聊的那个」时用 recall 工具查。默认关闭 —— 它留存的是
-  // 对话内容的概括，属于需要用户显式同意的一档。只存话题与一句要点，不存转写。
+  // 세션 요약: 각 세션 종료 시 '어떤 주제를 다뤘는지 + 한 줄 핵심'을 기록하여 사용자가 나중에 '지난번에 우리가 논의한 것'을 물어볼 때 recall 도구를
+  // 통해 조회할 수 있도록 함. 기본적으로는 비활성화됨 — 이는 대화 내용의 요약을 저장하므로 사용자의 명시적 동의가 필요한 항목임. 주제와 한 줄 요약만 저장하며,
+  // 전사 내용은 저장하지 않음.
   sessionDigestEnabled: String(
     process.env.QWEN_AUDIO_SESSION_DIGEST || 'off',
   ).toLowerCase() === 'on',
@@ -612,9 +612,8 @@ export const config = {
     runtimeEnvironment.stateDirectory,
     'session-digests.json',
   ),
-  // 用户导入的资料属于共享数据，不属于项目工作区或某个 Gateway 的状态。
-  // 由本机 Knowledge Provider 管理和检索。
-  // 默认关闭：它会把用户的文件复制到另一个位置，需要用户显式同意。
+  // 사용자가 가져온 자료는 공유 데이터로, 프로젝트 워크스페이스나 특정 게이트웨이의 상태에는 속하지 않습니다. 로컬 지식 제공자에서 관리하고 검색합니다. 기본값은
+  // 비활성화되어 있으며, 사용자의 명시적 동의 없이 사용자 파일을 다른 위치로 복사하지 않습니다.
   domainLibraryEnabled: String(
     process.env.QWEN_AUDIO_DOMAIN_LIBRARY || 'off',
   ).toLowerCase() === 'on',

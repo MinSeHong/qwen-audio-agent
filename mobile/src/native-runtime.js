@@ -1,3 +1,4 @@
+import { mobileText as t } from './i18n.js'
 import { SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { App as CapacitorApp } from '@capacitor/app'
 import {
@@ -50,8 +51,8 @@ export async function scanGatewayPairingCode() {
     hint: CapacitorBarcodeScannerTypeHint.QR_CODE,
     cameraDirection: CapacitorBarcodeScannerCameraDirection.BACK,
     scanOrientation: CapacitorBarcodeScannerScanOrientation.ADAPTIVE,
-    scanInstructions: '扫描 Gateway CLI 输出的连接码',
-    cancelButtonAccessibilityLabel: '取消扫描',
+    scanInstructions: t('请扫描 Gateway CLI 输出的连接码'),
+    cancelButtonAccessibilityLabel: t('取消扫描'),
   })
   return String(result.ScanResult || '').trim()
 }

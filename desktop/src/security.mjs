@@ -57,7 +57,7 @@ export function desktopOrbUrl(value, {
   const skinId = normalizeOrbSkinId(orbSkin)
   if (skinId) {
     url.searchParams.set('orbSkin', skinId)
-    // 内置 id 同时写旧参数，作为与旧 web/dist 的兼容缓冲。
+    // 기본 제공 스킨은 이전 web/dist와 호환되도록 기존 매개변수도 함께 전달한다.
     if (isBuiltinOrbSkin(skinId)) url.searchParams.set('orbStyle', skinId)
   }
   if (Number.isFinite(autoHideSeconds)) {

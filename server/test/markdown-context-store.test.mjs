@@ -96,8 +96,8 @@ test('real duplicate fragments remain ambiguous even alongside template comments
 
 test('overlapping duplicate fragments are ambiguous too', () => {
   const { store: memory, filePath } = store()
-  // "- 待办\n- 待办" occurs at the first and the second line; the search used
-  // to resume after the first match and never saw the second one.
+  // 두 줄짜리 검색어가 첫째 줄과 둘째 줄에서 겹쳐 일치한다.
+  // 기존 검색은 첫 일치 구간이 끝난 뒤부터 탐색해 두 번째 일치를 놓쳤다.
   const source = ['# MEMORY', '- 待办', '- 待办', '- 待办'].join('\n')
   memory.persist('user_personal', `${source}\n`)
 
@@ -246,18 +246,18 @@ test('writes past the injection budget instead of failing, and truncates on read
   const long = `- ${'长'.repeat(400)}`
   const result = memory.edit('user_personal', { append: long })
 
-  // 写入成功，且磁盘上保留全量（不再抛 document_too_large）
+  // 성공적으로 기록됨, 디스크에 전체 데이터가 보존됨(document_too_large 예외 발생하지 않음)
   assert.equal(result.changed, 1)
   const onDisk = readFileSync(filePath, 'utf8')
   assert.equal([...onDisk].length > 200, true)
   assert.equal(onDisk.includes('长'.repeat(400)), true)
 
-  // 注入侧截断并带标记
+  // 주입 측에서 절단하고 마크를 추가합니다.
   const injected = memory.read('user_personal')
   assert.equal([...injected].length <= 200 + 40, true)
   assert.match(injected, /已截断/)
 
-  // 明确告警，且写盘成功不会把这个状态清掉
+  // 알림을 명확히 하고, 디스크 쓰기가 성공하면 이 상태를 지우지 않습니다.
   assert.equal(warnings.some(item => item.overBudget === true), true)
   assert.equal(memory.health().warning?.overBudget, true)
   assert.equal(memory.health().ok, false)

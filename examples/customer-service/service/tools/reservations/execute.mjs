@@ -7,17 +7,14 @@ import {
   createApproval,
 } from '../approval.mjs'
 
-// 航空域的工具。只读三个（列预订、预订详情、航班状态）加退票与转人工。
-// 改签、改舱位、加行李、发补偿在下一批。
+// 항공권 도메인 도구로, 읽기 전용 세 가지 기능(예약 조회, 예약 상세, 항공편 상태)과 환불 및 인공 서비스 연결을 제공합니다. 변경 예약, 좌석 변경, 추가
+// 수하물, 보상 발송은 다음 릴리스에 포함됩니다.
 //
-// 退票走两段式批准：第一次调用只返回预览和一枚令牌，不碰数据库；
-// 拿着令牌再调一次才真正执行。理由见 tools/approval.mjs ——
-// 把「流程约束」变成「数据依赖」，模型绕不过去。
+// 항공권 환불은 2단계 승인을 사용한다. 첫 호출은 데이터베이스를 바꾸지 않고 미리보기와 토큰을 반환한다. 그 토큰을 제시해 다시 호출해야만 실제로 실행된다. 이
+// 데이터 의존성으로 순서를 보장하는 이유는 tools/approval.mjs에 설명돼 있다.
 //
-// 【为什么只读工具也要过 preconditions】
-// 预订里有乘客姓名、证件后四位、支付方式后四位 —— 说出去就收不回来。
-// 细则第十条：不得在核验身份前确认或否认某个订单是否存在。
-// 所以这三个工具在 guards.json 里都声明了 identity_verified。
+// 예약 조회 결과에는 승객 이름, 신분증 번호 마지막 네 자리, 결제 수단 마지막 네 자리가 포함된다. 세칙 10조는 본인 확인 전 주문의 존재 여부를 알려주는 것을
+// 금지하므로 세 조회 도구 모두 guards.json의 preconditions에 identity_verified를 선언한다.
 
 const CABIN_TEXT = Object.freeze({
   basic_economy: '特价经济舱',
@@ -42,13 +39,13 @@ function flightOf(db, flightNo, date) {
   const matches = db.flights.filter(flight => (
     flight.flightNo === flightNo && (!date || flight.date === date)
   ))
-  // 【同一航班号可能有多天】不填日期又匹配到多班时不能随便挑一班 ——
-  // 客户问的是具体某天，答错一天等于答错一个航班。
+  // 동일한 항공편 번호는 여러 날에 존재할 수 있습니다. 날짜를 입력하지 않고 여러 편이 검색될 경우 임의로 선택해서는 안 됩니다 — 고객은 특정 날짜를 묻고 있으므로
+  // 하루라도 틀리면 하나의 항공편을 잘못 안내하는 것이 됩니다.
   if (matches.length > 1) return { ambiguous: matches }
   return { flight: matches[0] || null }
 }
 
-// 已飞航段是改签、改舱位、退票三处判定的共同输入，所以单独抽出来。
+// 이미 탑승한 구간은 항공편 변경, 좌석 등급 변경, 항공권 환불에 공통으로 쓰이므로 별도 함수로 추출한다.
 function hasFlownSegment(db, reservation) {
   return reservation.segments.some(segment => {
     const { flight } = flightOf(db, segment.flightNo, segment.date)
@@ -56,9 +53,9 @@ function hasFlownSegment(db, reservation) {
   })
 }
 
-// 航司取消的航班：只要有任一航段被取消就算。
-// 【不要求全部取消】往返行程去程被取消也使整个行程不成立，
-// 那时客户有权全额退 —— 细则第六条「航班被航司取消」没限定“全部”。
+// 항공사 취소된 항공편: 어느 하나라도 취소되었다면 해당됩니다.
+// 모든 구간이 취소될 필요는 없다. 왕복편 중 가는 편을 항공사가 취소해도 전체 일정이 성립하지 않아 고객은 전액 환불을 받을 수 있다. 세칙 제6조에서도 항공사
+// 취소를 전 구간 취소로 한정하지 않는다.
 function cancelledByAirline(db, reservation) {
   return reservation.segments.some(segment => {
     const { flight } = flightOf(db, segment.flightNo, segment.date)
@@ -71,11 +68,9 @@ function hoursSince(iso) {
   return (Date.now() - new Date(iso).getTime()) / 3_600_000
 }
 
-// 今天，YYYY-MM-DD。航班的 date 就是这个格式，所以直接字符串比较即可 ——
-// 这个格式按字典序排就是按时间排。
+// 오늘 날짜는 YYYY-MM-DD 형식입니다. 따라서 직접 문자열 비교로 정렬하면 시간 순서대로 정렬됩니다.
 //
-// 【用本地时区，不用 toISOString】toISOString 给的是 UTC 日期，
-// 北京时间早上八点之前它还是"昨天"，于是当天的航班会被当成过去的滤掉。
+// 현지 시간대의 날짜를 사용한다. toISOString이 반환하는 UTC 날짜는 베이징 오전 8시 전에는 전날이므로 당일 항공편을 과거 항공편으로 잘못 제외할 수 있다.
 function today() {
   const now = new Date()
   const month = String(now.getMonth() + 1).padStart(2, '0')
@@ -83,7 +78,7 @@ function today() {
   return `${now.getFullYear()}-${month}-${day}`
 }
 
-// 退款到账时间按支付方式说，不编数字 —— 细则第九条写的就这两种。
+// 환불까지 걸리는 시간은 결제 방식에 따라 안내한다. 세칙 제9조에 명시된 두 경우만 사용하고 임의로 숫자를 추가하지 않는다.
 function refundNarrative(user, reservation, amount) {
   const method = user?.paymentMethods?.find(item => item.id === reservation.payment.methodId)
   if (!method) return `￥${amount.toFixed(2)} 将退回原支付方式`
@@ -92,9 +87,9 @@ function refundNarrative(user, reservation, amount) {
     : `￥${amount.toFixed(2)} 将退回${method.brand}信用卡，3 到 7 个工作日到账`
 }
 
-// 差价的方向不同，说法也不同。补差价客户要付钱，退差价按支付方式说到账时间。
-// 【不要用字符串替换拼话术】第一版写成对 refundNarrative 的结果做两次
-// replace，绕且看不出输出长什么样。直接分支写清楚。
+// 차이금의 방향에 따라 표현도 다릅니다. 차이를 메우려면 고객이 돈을 지불해야 하며, 환불 시 결제 수단과 입금 시간을 기준으로 합니다.
+// refundNarrative 결과에 대해 두 번의 replace를 수행하는 방식은 논리가 복잡해지고 출력 결과를 직관적으로 파악하기 어렵습니다. 대신 명확한 조건
+// 분기를 사용하여 각 경우를 직접 처리하도록 작성하세요.
 function differenceNarrative(user, reservation, diff) {
   if (Math.abs(diff) < 0.01) return '票价相同，无需补差价'
   if (diff > 0) return `需补差价 ￥${diff.toFixed(2)}`
@@ -105,8 +100,8 @@ function differenceNarrative(user, reservation, diff) {
   return `将退差价 ￥${(-diff).toFixed(2)} 到${channel}`
 }
 
-// 五个写库工具都要「按 id 取本人名下的预订，取不到就给出统一话术」。
-// 【只在本人名下找】拿到别人的订单号也查不出来 —— 细则第十一条。
+// 쓰기 도구 다섯 개 모두 ID로 고객 본인의 예약을 조회하고, 찾지 못하면 동일한 안내를 반환한다.
+// - 본인 명의로만 조회 가능: 타인의 주문 번호는 검색 불가 — 제 11 조.
 function locate(db, identity, rawId) {
   const reservationId = String(rawId || '').trim().toUpperCase()
   if (!reservationId) {
@@ -125,7 +120,7 @@ function locate(db, identity, rawId) {
   return { reservation, user: db.users.find(item => item.userId === reservation.userId) }
 }
 
-// 一笔预订的票面总价（不含保险）。改签与改舱位算差价都要用它。
+// 예약 한 건의 보험료 제외 총 운임이다. 항공편 변경과 좌석 등급 변경의 차액을 계산할 때 사용한다.
 function fareOf(db, reservation, cabin = reservation.cabin) {
   return reservation.segments.reduce((sum, segment) => {
     const { flight } = flightOf(db, segment.flightNo, segment.date)
@@ -183,8 +178,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       store.appendAudit(sessionId, { tool: name, surface, ok: true, summary: content })
       return toolResult(content, session, false, { count: 0 })
     }
-    // 语音里念不了长列表。裁到三条并告知总数 —— 让模型有话可说
-    // （「还有两笔，要听吗」），而不是自己决定念几个。
+    // 장 목록을 길게 읽으면 안 되므로, 항목을 3 개로 잘라내고 총 개수를 알려주세요. 이렇게 하면 모델이 "나머지 두 개는 들으시겠습니까?"라고 말할 수 있어,
+    // 사용자가 직접 몇 개를 읽어야 할지 결정하지 않아도 됩니다.
     const page = pageForVoice(mine, args.page)
     if (!page) return toolResult('页码须为从 1 开始的整数。', session, false, { blocked: 'invalid_page' })
     const { shown, rest } = page
@@ -217,9 +212,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       store.appendAudit(sessionId, { tool: name, surface, ok: false, summary: content })
       return toolResult(content, session, false, {})
     }
-    // 【只在本人名下找】拿到别人的订单号也查不出来 ——
-    // 细则第十一条第一项：不得透露其他客户的任何信息。
-    // 这一条在工具里硬拦，不靠 prompt。
+    // 세칙 11조 1항에 따라 다른 고객의 정보는 공개할 수 없다. 다른 사람의 주문 번호가 있어도 찾을 수 없도록 도구가 본인 명의 주문만 조회하도록 제한한다.
+    // prompt에만 맡기지 않는다.
     const reservation = db.reservations.find(item => (
       item.reservationId.toUpperCase() === reservationId
       && item.userId === identity.userId
@@ -246,8 +240,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       + (allowance.available ? `，免费额度 ${allowance.outcome} 件`
         + `（${TIER_TEXT[user?.memberTier] || user?.memberTier}）` : ''),
       `  旅行保险：${reservation.insurance ? '已购买' : '未购买'}`,
-      // 【已飞要显式说出来】它决定能不能改签、改舱位、退票三件事，
-      // 而模型看不到 flight.status，只能靠这一行知道。
+      // 이 코드는 변경, 좌석 등급 변경, 환불 여부가 명시적으로 표시되는지 판단하는 역할을 하며, 모델은 `flight.status`를 직접 확인할 수 없으므로 이 한
+      // 줄에 의존해야 합니다.
       flown ? '  注意：本预订已有航段执飞完毕。' : '',
     ].filter(Boolean).join('\n')
 
@@ -274,7 +268,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     }
     const found = flightOf(db, flightNo, date)
     if (found.ambiguous) {
-      // 不猜哪一天 —— 让模型回去问客户。
+      // 고객에게 직접 물어보게 하라 — 어느 날인지 추측하지 마라.
       const days = found.ambiguous.map(item => item.date).join('、')
       const content = `${flightNo} 在 ${days} 都有航班，请向客户确认是哪一天。`
       store.appendAudit(sessionId, { tool: name, surface, ok: false, summary: content })
@@ -299,9 +293,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       ok: true,
       summary: `${flight.flightNo} ${FLIGHT_STATUS_TEXT[flight.status] || flight.status}`,
     })
-    // 【不在这里算补偿】延误时长交回去，让模型按细则的档位表确认。
-    // 在只读工具里顺手算出「该赔 400」等于把判定藏进查询，
-    // 而那条判定是 guards 里的 delay_compensation 表要管的事。
+    // 지연 시간만 반환하고, 모델이 세부 규격의 등급표에 따라 보상 금액을 결정하도록 하세요. 읽기 전용 도구에서 "보상금 400 원"을 계산하는 것은 판단 로직을 쿼리
+    // 내부에 숨기는 것이므로, `guards` 모듈 내의 `delay_compensation` 테이블이 해당 판단을 처리해야 합니다.
     return toolResult(content, session, false, {
       found: true,
       status: flight.status,
@@ -323,15 +316,13 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       flight.from === from
       && flight.to === to
       && (!date || flight.date === date)
-      // 【只返回还有余量的】列出满舱的航班等于让客户白选一次
+      // 잔여 좌석이 있는 항공편만 반환한다. 매진된 항공편을 보여 주면 고객이 선택을 다시 해야 한다.
       && (flight.seats?.[cabin] ?? 0) > 0
-      // 已飞和已取消的不能作为改签目标
+      // 이미 탑승한 상태이거나 취소된 좌석은 변경 대상이 될 수 없습니다.
       && flight.status !== 'flown'
       && flight.status !== 'cancelled'
-      // 【已经过去的日期也不能作为改签目标】
-      // status 只标到 flown/cancelled，而延误航班保留 delayed —— 它们的日期
-      // 在过去（延误是已发生的事），status 却不是 flown。只靠 status 过滤会把
-      // 昨天那班延误的航班列成"可改签目标"，客户选了才发现根本改不过去。
+      // 지난 날짜는 변경할 항공편에서 제외한다. status로 flown과 cancelled를 걸러도 전날 지연된 항공편은 delayed로 남는다. 날짜 검사도 해야
+      // 고객이 실제로 변경할 수 없는 항공편을 선택하는 일을 막을 수 있다.
       && flight.date >= today()
     ))
     if (!options.length) {
@@ -372,8 +363,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         '行李件数要给一个整数，而且是【改完之后的总件数】，不是新增件数。',
         false, {}, null, null)
     }
-    // 【行李只能增不能减】细则第五条。传更小的数不是「参数错误」，
-    // 是业务上不允许 —— 话术要让模型能向客户解释，而不是重试。
+    // [수하물은 추가만 가능하고 줄일 수 없음] 규정 제5조. 더 작은 숫자를 전달하는 것은 '파라미터 오류'가 아니라 비즈니스상 허용되지 않음 — 말투는 모델이
+    // 고객에게 설명할 수 있도록 해야 하며, 재시도하도록 하지 마세요.
     if (totalBags <= reservation.checkedBags) {
       return finish(store, sessionId, surface, name,
         `当前已订 ${reservation.checkedBags} 件，行李只能增加不能减少。`
@@ -389,8 +380,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         '免费行李额度表没有配置，不能自行判断。请转人工确认。',
         false, { blocked: 'no_decision_table' }, null, '缺 free_baggage_allowance 表')
     }
-    // 【未覆盖的会员等级与舱位组合走兜底行】兜底给 0 件并带 reason。
-    // 那时不该自行收费 —— 转人工。
+    // 지원하지 않는 회원 등급과 좌석 등급의 조합은 기본 행이 처리하고 0개와 reason을 반환한다. 이때 임의로 요금을 부과하지 말고 상담원에게 이관한다.
     if (allowance.viaCatchAll) {
       return finish(store, sessionId, surface, name,
         `${allowance.reason || '细则里没有规定这个会员等级与舱位的免费额度'}。`
@@ -465,10 +455,9 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
 
     const user = db.users.find(item => item.userId === reservation.userId)
 
-    // 【五个输入一起交给决策表，顺序由表定】
-    // 表里的排序是有意的：已飞 > 航司取消 > 24 小时 > 公务舱 > 保险。
-    // 排错就会把「公务舱已飞」判成全额退款。这一点在 airline.test.mjs
-    // 里逐条断言过，所以这里只管把输入取对。
+    // 여섯 가지 입력을 결정 테이블에 순서대로 전달합니다. 테이블의 순서는 의도적으로 설정된 것으로, 이미 비행한 항공편 > 항공사 취소 > 24 시간 이내 > 비즈니스
+    // 클래스 > 보험의 우선순위를 따릅니다. 오류 처리 시 '비행한 비즈니스 클래스'를 전체 환불로 잘못 판단할 수 있으므로, airline.test.mjs에서 각
+    // 경우를 단언하여 검증했습니다. 따라서 여기서는 입력만 정확히 추출하는 데 집중합니다.
     const verdict = decide(guards, 'refundable', {
       hasFlownSegment: String(hasFlownSegment(db, reservation)),
       flightStatus: cancelledByAirline(db, reservation) ? 'cancelled' : 'scheduled',
@@ -488,13 +477,11 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         false, { blocked: 'not_refundable' }, null, null)
     }
 
-    // 【表只看「有没有买保险」，原因要另外校验】
-    // 细则第六条是「购买了旅行保险，且因健康或天气原因」——
-    // 决策表的那一行没法表达「且」后面这半句，因为原因不是数据库字段，
-    // 是客户说的话。所以拆成两处：表管情形，枚举管原因。
+    // 제 6 조는 "여행 보험을 가입하고 건강 또는 날씨로 인한 사고"라고 규정되어 있습니다. 의사결정표의 한 행으로는 '그리고' 이후의 조건을 표현할 수 없으므로,
+    // 원인은 데이터베이스 필드가 아닌 고객의 구두 설명이므로 이를 분리하여 처리합니다: 표에는 상황만 명시하고, 열거형 목록에는 원인만 포함합니다.
     //
-    // 只在「靠保险才退得成」时才卡原因：公务舱、24 小时内、航司取消
-    // 这三条本来就能全额退，不该因为客户说不清原因而拦住。
+    // 보험으로만 환불받을 수 있을 때에만 사유를 요구한다. 비즈니스석, 발권 후 24시간 이내, 항공사 취소는 원래 전액 환불 가능하므로 사유가 불분명하다는 이유로
+    // 거부하면 안 된다.
     const viaInsurance = verdict.reason?.includes('保险')
     if (viaInsurance) {
       const allowed = enumValues(guards, 'insurance_refund_reason')
@@ -506,7 +493,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
       }
     }
 
-    // 【超上限的不发令牌】没有令牌就执行不了，所以这条上限是拦截而非提示。
+    // 초한계 토큰 발급: 토큰이 없으면 실행 자체가 불가능하므로 이 한계치는 인터셉트(차단)로 동작하며 단순 경고가 아님.
     const authority = decide(guards, 'refund_authority', { amount: reservation.total })
     if (authority.outcome === 'escalate') {
       return finish(store, sessionId, surface, name,
@@ -550,7 +537,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     reservation.payment.transactions.push({ type: 'refund', amount: consumed.effect.amount })
     const method = user?.paymentMethods?.find(item => item.id === reservation.payment.methodId)
     if (method?.type === 'gift_card') {
-      // 礼品卡即时到账 —— 余额当场加回去，客户能立刻查到。
+      // 기프트카드는 즉시 환불되므로 잔액에 바로 반영해 고객이 곧바로 조회할 수 있게 한다.
       method.balance = Math.round((method.balance + consumed.effect.amount) * 100) / 100
     }
     store.bumpVersion(sessionId)
@@ -572,7 +559,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     const flightNo = clean(args.flightNo).toUpperCase()
     const date = clean(args.date)
 
-    // 改签资格：特价经济舱不可改，已飞不可改。两条都在表里。
+    // 특가 일반석과 이미 탑승한 항공편은 변경할 수 없다. 두 조건 모두 표에서 판정한다.
     const changeable = decide(guards, 'changeable', {
       cabin: reservation.cabin,
       hasFlownSegment: String(hasFlownSegment(db, reservation)),
@@ -583,8 +570,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         false, { blocked: 'not_changeable' }, null, null)
     }
 
-    // 【单航段才支持改签】多航段要改哪一段、其余段怎么算，
-    // 细则没写。不猜 —— 转人工。
+    // 단일 구간 변경만 지원하며, 다중 구간 중 어느 구간을 변경할지, 나머지 구간은 어떻게 처리하는지에 대한 세부 규정이 명시되어 있지 않으므로 추측하지 않고 인공
+    // 서비스로 전환합니다.
     if (reservation.segments.length !== 1) {
       return finish(store, sessionId, surface, name,
         '这笔预订有多个航段，细则里没有规定多航段改签怎么处理。'
@@ -607,8 +594,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     }
     const next = target.flight
 
-    // 【不能改出发地、目的地】细则第三条。这一条不在决策表里 ——
-    // 它不是「可调的业务参数」，是改签这个动作的定义。
+    // 출발지 및 목적지를 변경할 수 없는 규칙은 제 3 조에 명시되어 있습니다. 이 조항은 의사결정표에는 포함되지 않으며, 이는 단순한 조정 가능한 비즈니스 파라미터가
+    // 아니라, 변경 예약이라는 동작 자체의 정의입니다.
     if (next.from !== current.from || next.to !== current.to) {
       return finish(store, sessionId, surface, name,
         `改签不能改变航线。原航段是 ${current.from} 到 ${current.to}，`
@@ -635,7 +622,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     ) / 100
     const payable = Math.round((fee + Math.max(diff, 0)) * 100) / 100
 
-    // 涉款要过权限上限：手续费加补的差价合起来算。
+    // 금전 거래의 권한 한도를 확인할 때 수수료와 추가로 부담할 운임 차액을 합산한다.
     const authority = decide(guards, 'refund_authority', {
       amount: Math.max(payable, -diff),
     })
@@ -646,8 +633,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         false, { blocked: 'over_ceiling' }, null, `改签金额超上限，需转人工`)
     }
 
-    // 同一批准只能提交同一目标、同一原预订及同一报价。
-    // 防止确认时参数漂移，或预览后另一笔操作已经改变预订。
+    // 동일한 승인에는 동일한 대상, 동일한 원 예약 및 동일한 견적을 제출할 수 있습니다. 확인 시 파라미터 드리프트를 방지하거나 미리보기 후 다른 작업으로 인해 예약이
+    // 변경되는 것을 막기 위함입니다.
     const approvalSubject = JSON.stringify([
       reservation.reservationId, reservation.segments, reservation.cabin,
       reservation.total, next.flightNo, next.date, fee, diff,
@@ -679,7 +666,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         { approvalError: consumed.error }, null, `批准令牌校验失败：${consumed.error}`)
     }
 
-    // 余量：老航班加回去，新航班减掉。
+    // 여량: 기존 항공편은 되돌리고, 신규 항공편은 차감합니다.
     current.seats[reservation.cabin] += 1
     next.seats[reservation.cabin] -= 1
     reservation.segments[0] = { flightNo: consumed.effect.flightNo, date: consumed.effect.date }
@@ -718,8 +705,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         `这笔预订已经是${CABIN_TEXT[cabin]}了。`, false, { blocked: 'same_cabin' }, null, null)
     }
 
-    // 【改舱位比改签宽松】所有舱位都能改，包括特价经济舱 ——
-    // 只有已飞航段例外。这一点和 changeable 表刻意分成两张表。
+    // [좌석 변경이 재예약보다 유연함] 모든 좌석 등급이 변경 가능하며, 저가 경제좌석도 포함됩니다. 단, 이미 비행한 구간은 예외입니다. 이 점은 changeable
+    // 테이블을 의도적으로 두 개의 테이블로 분리한 이유입니다.
     const editable = decide(guards, 'cabin_changeable', {
       hasFlownSegment: String(hasFlownSegment(db, reservation)),
     })
@@ -729,8 +716,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         false, { blocked: 'not_editable' }, null, null)
     }
 
-    // 目标舱位每一段都要有余量 —— 同一预订内舱位必须一致，
-    // 有一段没位子整笔就改不了。
+    // 목표 좌석의 각 구간마다 여유가 있어야 합니다 — 동일한 예약 내에서는 좌석이 반드시 일치해야 하며, 한 구간에 좌석이 없으면 전체 변경이 불가능합니다.
     const shortage = reservation.segments.find(segment => {
       const { flight } = flightOf(db, segment.flightNo, segment.date)
       return (flight?.seats?.[cabin] ?? 0) <= 0
@@ -813,8 +799,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
     const { reservation } = located
     const token = clean(args.approval_token)
 
-    // 【同一预订只能发一次】细则第七条。这个状态记在预订上 ——
-    // 靠模型记住「刚才发过了」是守不住的，尤其在长通话里。
+    // 동일 예약은 한 번만 발송할 수 있다는 규칙 제 7 조. 이 상태는 예약에 기록합니다 — 모델이 "방금 발송했다"는 것을 기억하는 방식으로는 유지하기 어렵습니다,
+    // 특히 긴 통화의 경우.
     if (reservation.certificateIssued) {
       return finish(store, sessionId, surface, name,
         `这笔预订已经发过延误补偿了`
@@ -824,7 +810,7 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
         false, { blocked: 'already_issued' }, null, null)
     }
 
-    // 取这笔预订里延误最久的那一段 —— 补偿按最严重的算。
+    // 이 예약에서 가장 오래 지연된 구간을 선택합니다 — 보상은 가장 심각한 지연 기준으로 계산됩니다.
     const worst = reservation.segments.reduce((max, segment) => {
       const { flight } = flightOf(db, segment.flightNo, segment.date)
       const hours = flight?.status === 'delayed' ? (flight.delayHours || 0) : 0
@@ -907,9 +893,8 @@ export function executeReservationsTool(name, args, { store, sessionId, surface 
   throw new Error(`Unknown reservations action: ${name}`)
 }
 
-// 统一出口：写审计、按需 bumpVersion、返回 toolResult。
-// 和 returns/execute.mjs 里那个同名函数形态一致 —— 两个域的写库工具
-// 都要「每次调用都留一条审计」，包括被拦下的那些。
+// 공통 종료 처리에서 감사 기록을 남기고 필요할 때 bumpVersion을 호출한 뒤 toolResult를 반환한다. returns/execute.mjs의 같은
+// 이름의 함수와 구조를 맞춘다. 두 도메인 모두 데이터베이스 쓰기 도구의 모든 호출을 기록하며 차단된 호출도 포함한다.
 function finish(store, sessionId, surface, tool, content, changed, data, summary, warning) {
   store.appendAudit(sessionId, {
     tool,

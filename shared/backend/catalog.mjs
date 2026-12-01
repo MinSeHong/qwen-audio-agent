@@ -162,7 +162,7 @@ const definitions = new Map([
     id: 'kimi',
     label: 'Kimi Code',
     workspaceEnvironment: 'KIMI_WORKSPACE',
-    // kimi 读开放标准通用目录 ~/.agents/skills（skills.sh 同名映射）。
+    // kimi는 skills.sh에서 같은 이름으로 매핑하는 표준 공용 디렉터리 ~/.agents/skills를 읽는다.
     skills: { installer: 'kimi-code-cli' },
     setup: {
       command: 'kimi',
@@ -185,7 +185,7 @@ const definitions = new Map([
     id: 'hermes',
     label: 'Hermes',
     workspaceEnvironment: 'HERMES_WORKSPACE',
-    // Hermes 官方唯一技能目录在用户主目录，无项目级约定。
+    // Hermes가 공식적으로 사용하는 스킬 디렉터리는 사용자 홈에만 있다. 프로젝트별 디렉터리 규약은 없다.
     skills: { installer: 'hermes-agent' },
     setup: {
       command: 'hermes',
@@ -299,8 +299,7 @@ const definitions = new Map([
     id: 'deepseek',
     label: 'DeepSeek',
     workspaceEnvironment: 'DEEPSEEK_HARNESS_WORKSPACE',
-    // skills.sh 暂无 dsh 专属安装器，将来支持后改为对应 installer 即可；
-    // 当前 dsh 读开放标准目录 ~/.agents/skills，已可被动受益。
+    // skills.sh가 dsh 전용 설치기를 지원하면 installer를 지정한다. 지금도 dsh는 표준 디렉터리 ~/.agents/skills에 설치된 스킬을 읽는다.
     skills: { installer: null },
     setup: {
       command: 'dsh',
@@ -363,7 +362,7 @@ const definitions = new Map([
       hint: '首次使用请启动 Pi 并通过 /login 完成认证，或配置 ANTHROPIC_API_KEY 等官方模型变量。',
       probe: { kind: 'pi-auth-check' },
     },
-    // pi 没有权限审批机制，任何模式下都等效 full 权限。
+    // pi에는 권한 승인 기능이 없어 어떤 모드에서도 실제 권한은 full이다.
     supportsFullPermission: true,
     alwaysFullPermission: true,
     environment: {
@@ -420,7 +419,7 @@ const definitions = new Map([
     id: 'acp',
     label: 'ACP Agent',
     workspaceEnvironment: 'ACP_WORKSPACE',
-    // 通用 ACP 接入的 agent 由用户自带，技能目录约定未知；显式声明无约定。
+    // 범용 ACP 에이전트는 사용자가 제공하므로 스킬 디렉터리 규약이 없음을 명시한다.
     skills: null,
     setup: {
       commandEnvironment: 'ACP_COMMAND',
@@ -466,15 +465,13 @@ export function backendDefinition(protocol) {
   return definitions.get(normalizeBackendProtocol(protocol)) || null
 }
 
-// skills.sh（npx skills）的 agent id 形态：kebab-case。限定字符集防止
-// installer 声明被拼接进命令参数时注入额外 flag。
+// skills.sh(npx skills)의 에이전트 ID는 kebab-case다. installer에 허용하는 문자를 제한해 명령 인자에 다른 플래그가 끼어들지
+// 않도록 한다.
 const SKILLS_INSTALLER_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-// skills 声明是后台接入协议的必填项：要么声明其在 skills.sh 的安装器
-// agent id（installer: null 表示经通用目录被动覆盖，无需专属安装），
-// 要么显式 skills: null 表示无技能约定。缺失即视为接入不完整，
-// 注册与测试直接失败，避免新后台遗漏 SKILL 支持决策。skills.sh
-// 未支持的新后台应按其官方扩展点（src/agents.ts）提 PR。
+// 백엔드를 등록하려면 skills를 명시해야 한다. skills.sh 설치기의 에이전트 ID를 선언하거나, 공용 디렉터리를 읽는 경우 installer: null을
+// 사용한다. 스킬 규약 자체가 없으면 skills: null을 명시한다. 누락 시 등록과 테스트를 실패시킨다. 새 백엔드의 설치기를 추가하려면 skills.sh의
+// src/agents.ts에 PR을 보낸다.
 export function validateBackendSkillsSpec(definition) {
   if (definition?.skills === undefined) {
     throw new Error(`后台 ${definition?.id} 缺少 skills 声明（声明 skills.sh 安装器，无约定时显式 null）`)
@@ -497,8 +494,8 @@ export function backendSkillsSpec(protocol) {
   return validateBackendSkillsSpec(definition)
 }
 
-// 供 skill install 透传时组装显式 -a 名单：不依赖 skills.sh 的本机检测
-//（检测基于特征目录存在性，hermes 未装 CLI、openclaw 被产品隔离时会漏）。
+// skill install에 전달할 명시적 -a 목록을 만든다. skills.sh의 로컬 탐지는 디렉터리 유무로 판정하므로 CLI가 없는 hermes나 제품 전용
+//경로에 있는 openclaw를 놓칠 수 있다.
 export function skillsInstallerAgents() {
   return [...new Set(backendDefinitions()
     .map(definition => validateBackendSkillsSpec(definition)?.installer)
@@ -537,10 +534,8 @@ export function normalizeBackendProtocol(value) {
   return protocol === 'none' ? '' : protocol
 }
 
-// 部分后台（如 Pi）没有任何权限审批机制，无论用户配置什么都始终运行在
-// 最高权限。此类后台通过 alwaysFullPermission 声明，配置解析、健康状态
-// 与桌面 UI 统一经本函数归一化，展示真实生效的权限模式而不是用户配置的
-// 原始值。本函数不做合法性校验，非法值由各调用方按自身语境报错。
+// Pi처럼 권한 승인 기능이 없는 백엔드는 설정에 관계없이 항상 전체 권한으로 실행된다. 해당 백엔드는 alwaysFullPermission을 선언하고 설정 해석,
+// 상태 조회, 데스크톱 UI는 이 함수로 실제 권한을 구한다. 잘못된 값은 각 호출부에서 문맥에 맞게 처리한다.
 export function effectiveBackendPermissionMode(protocol, mode) {
   const normalized = String(mode || '').trim().toLowerCase() || 'native'
   return backendDefinition(protocol)?.alwaysFullPermission

@@ -46,7 +46,7 @@ test('concurrent Gateway imports preserve the shared index', async t => {
   assert.equal(Object.keys(persisted.owners).length, 32)
 })
 
-// 每个用例一套独立目录：source 放用户原始文件，docs 是资料库落盘目录
+// 각 테스트 케이스마다 독립적인 디렉토리: source는 사용자의 원본 파일을, docs는 문서 저장소로 출력되는 디렉토리입니다.
 function withDirs(run) {
   const root = mkdtempSync(join(tmpdir(), 'qwaudio-domain-'))
   try {
@@ -83,7 +83,7 @@ test('imports a local file into the shared workspace and returns its path', () =
     assert.equal(entry.path, join(docs, '信用卡手册.md'))
     assert.equal(entry.source, source)
     assert.ok(entry.bytes > 0)
-    // 落盘位置必须真的有这份文件 —— 后端就是拿这个路径去读的
+    // 파일 디스크 위치에 해당 파일이 실제로 존재해야 합니다 — 백엔드는 이 경로를 통해 파일을 읽습니다.
     assert.match(readFileSync(entry.path, 'utf8'), /第一节/)
   })
 })
@@ -103,7 +103,7 @@ test('re-importing the same file updates in place instead of piling up', () => {
     const source = sourceFile(root, '手册.md')
     const first = library({ docs, root }).import({ ownerId: OWNER, sourcePath: source })
 
-    // 用户更新了手册再导一次 —— 常见操作，不该变成两条
+    // 사용자가 매뉴얼을 업데이트한 후 다시 실행하면 두 개의 항목이 생성되는 일반적인 동작은 아니므로 이를 하나로 통합해야 합니다.
     writeFileSync(source, '# 手册 v2\n\n## 新的一节\n内容\n')
     const shelf = library({ docs, root })
     const second = shelf.import({ ownerId: OWNER, sourcePath: source })
@@ -118,7 +118,7 @@ test('re-importing after a restart still recognises the same file', () => {
   withDirs(({ root, docs }) => {
     const source = sourceFile(root, '手册.md')
     library({ docs, root }).import({ ownerId: OWNER, sourcePath: source })
-    // fingerprint 必须跟着索引存回来，否则重启后会把同一份手册再收一遍
+    // 지문은 인덱스와 함께 저장되어야 합니다. 그렇지 않으면 재시작 시 동일한 매뉴얼을 다시 수집하게 됩니다.
     const shelf = library({ docs, root })
     shelf.import({ ownerId: OWNER, sourcePath: source })
     assert.equal(shelf.list(OWNER).length, 1)
@@ -141,14 +141,14 @@ test('drops the summary when the content changed', () => {
 
     writeFileSync(source, '# 完全不同的内容\n')
     const reimported = shelf.import({ ownerId: OWNER, sourcePath: source })
-    // 内容变了就得重新摘要，否则清单会一直描述旧版本
+    // 내용이 변경되면 다시 요약해야 하므로 목록은 계속 이전 버전을 설명하게 됩니다.
     assert.equal(reimported.summarised, false)
   })
 })
 
 test('keeps two different files that share a name apart', () => {
   withDirs(({ root, docs }) => {
-    // 用户从两个不同目录各导入一份都叫「手册.md」的文件
+    // 사용자가 서로 다른 두 디렉토리에서 각각 'manual.md'라는 이름으로 파일을 가져옵니다.
     const dirA = join(root, 'a')
     const dirB = join(root, 'b')
     mkdirSync(dirA, { recursive: true })
@@ -165,7 +165,7 @@ test('keeps two different files that share a name apart', () => {
     assert.equal(shelf.list(OWNER).length, 2)
     assert.equal(one.filename, '手册.md')
     assert.equal(two.filename, '手册-2.md', '同名的第二份要自动错开')
-    // 关键：后落盘的不能把先落盘的覆盖掉
+    // 중요: 나중에 배치된 것은 먼저 배치된 것을 덮어쓰지 못함
     assert.match(readFileSync(one.path, 'utf8'), /甲的手册/)
     assert.match(readFileSync(two.path, 'utf8'), /乙的手册/)
   })
@@ -218,7 +218,7 @@ test('rejects what it cannot handle', () => {
     writeFileSync(empty, '')
     reject(empty, 'empty_file')
 
-    // 真正不支持的：既不是文本，也不是能提取文字的文档
+    // 진정으로 지원되지 않는 것: 텍스트도, 텍스트를 추출할 수 있는 문서도 아닌 경우
     const image = join(root, '照片.png')
     writeFileSync(image, 'not really a png')
     reject(image, 'unsupported_type')
@@ -242,9 +242,8 @@ test('rejects a file over the size limit', () => {
   })
 })
 
-// 路径校验必须在 resolve 之前拦掉空输入：resolve('') 返回进程 cwd，那是个存在的
-// 目录，会一路走到 statSync 才因为「不是文件」被拒 —— 用户看到的错误码就对不上
-// 他实际做错的事。
+// 경로 검증은 resolve 전에 빈 입력을 걸러내야 합니다: resolve('')는 프로세스 cwd를 반환하는데, 이는 존재하는 디렉토리이므로 statSync에서
+// '파일이 아님'으로 거절될 때까지 진행됩니다. 사용자가 실제로 저지른 실수에 맞지 않는 에러 코드를 보게 됩니다.
 test('rejects an empty path with invalid_path rather than not_a_file', () => {
   withDirs(({ root, docs }) => {
     const shelf = library({ docs, root })
@@ -258,9 +257,8 @@ test('rejects an empty path with invalid_path rather than not_a_file', () => {
   })
 })
 
-// WebUI 资料库入口是「粘贴本机路径」。Windows 资源管理器「复制文件地址」
-// 会带上引号；浏览器或部分文件管理器会给出 file:// URL。引号必须在 resolve
-// 之前剥掉，否则会被当成相对路径的一部分。
+// WebUI 데이터베이스 진입은 '로컬 경로 붙여넣기'입니다. Windows 파일 탐색기의 '파일 주소 복사'는 따옴표가 포함됩니다; 브라우저나 일부 파일 관리자는
+// file:// URL을 제공합니다. resolve 전에 따옴표를 제거해야 하며, 그렇지 않으면 상대경로의 일부로 인식됩니다.
 test('imports Explorer-quoted paths and file URLs as the same local file', () => {
   withDirs(({ root, docs }) => {
     const source = sourceFile(root, '手册.md', '# pasted guide\n')
@@ -337,22 +335,22 @@ test('preserves spaces, Unicode and literal URL characters in pasted filenames',
   })
 })
 
-// 根目录判断用 parse().root 而不是写死 '/'。Windows 的根是 'C:\' 或
-// '\\server\share\'，写死斜杠在那边一个都拦不住。这里直接对着 path.win32
-// 验证判据本身 —— 在 POSIX 机器上跑 import() 无法复现 Windows 的路径语义。
+// 루트 디렉토리 판별에는 parse().root를 사용하며 '/'를 하드코딩하지 않습니다. 윈도우의 루트는 'C:\' 또는 '\\server\share\'로,
+// 슬래시를 고정하면 모든 경우를 처리할 수 없습니다. 여기서는 path.win32에 직접 맞춰 판별 기준을 검증합니다. POSIX 머신에서 import()를 실행해
+// 윈도우 경로 의미를 재현하는 것은 불가능하기 때문입니다.
 test('recognises a filesystem root on both path flavours', () => {
   const isRoot = (impl, input) => {
     const absolute = impl.resolve(input)
     return absolute === impl.parse(absolute).root
   }
-  // Windows：两种根都要认出来
+  // Windows: 두 루트 모두 인식해야 합니다.
   assert.equal(isRoot(win32, 'C:\\'), true)
   assert.equal(isRoot(win32, '\\\\server\\share'), true)
   assert.equal(isRoot(win32, 'C:\\Users\\me\\manual.pdf'), false)
-  // POSIX：行为不变
+  // POSIX: 동작 불변
   assert.equal(isRoot(posix, '/'), true)
   assert.equal(isRoot(posix, '/tmp/manual.pdf'), false)
-  // 写死 '/' 的旧判据放行了 Windows 的根 —— 这条固定住为什么必须改
+  // 고정된 '/' 판별 로직이 Windows 루트 디렉토리를 통과시켰으므로, 이 버그를 반드시 수정해야 합니다.
   assert.equal(win32.resolve('C:\\') === '/', false)
 })
 
@@ -406,7 +404,7 @@ test('removing a document deletes the copied file too', () => {
     assert.equal(removed.id, entry.id)
     assert.equal(shelf.list(OWNER).length, 0)
     assert.throws(() => readFileSync(entry.path), /ENOENT/)
-    // 用户原始文件绝不能被碰
+    // 사용자의 원본 파일은 절대 수정하면 안 됩니다.
     assert.ok(readFileSync(entry.source, 'utf8'))
     assert.equal(shelf.remove({ ownerId: OWNER, id: entry.id }), null)
   })
@@ -507,7 +505,7 @@ test('readHead refuses a file that is actually binary', () => {
     const source = join(root, '伪装.md')
     writeFileSync(source, Buffer.from([0x23, 0x20, 0x00, 0x01, 0x02]))
     const entry = shelf.import({ ownerId: OWNER, sourcePath: source })
-    // 扩展名骗了我们，NUL 字节说明这其实是二进制
+    // 확장명이 우리를 속였네요, NUL 바이트가 이 것이 사실은 바이너리임을 나타냅니다.
     assert.equal(shelf.readHead(entry, 100), '')
   })
 })
@@ -572,7 +570,7 @@ test('sanitises a hand-edited index instead of trusting it', () => {
   })
 })
 
-// PDF / Word 不直接收，但也不是「不支持」—— 它们要先交给后端提取文字。
+// PDF/Word 파일을 직접 수락하지는 않지만, '지원하지 않는 것'도 아님 — 먼저 백엔드로 보내 텍스트를 추출해야 함.
 test('classifies a source into text, convertible or unsupported', () => {
   for (const name of ['a.md', 'a.TXT', 'a.csv', 'a.html']) {
     assert.equal(classifySource(name), 'text', name)
@@ -580,7 +578,7 @@ test('classifies a source into text, convertible or unsupported', () => {
   for (const name of ['a.pdf', 'a.PDF', 'a.docx', 'a.pptx', 'a.epub']) {
     assert.equal(classifySource(name), 'convertible', name)
   }
-  // 图片音视频不属于「提取文字」，含糊派出去只会拿回一段模型编的描述
+  // 이미지 및 오디오/비디오는 '텍스트 추출' 범주에 속하지 않으며, 모호하게 처리하면 모델이 생성한 설명만 되돌려받게 됩니다.
   for (const name of ['a.png', 'a.mp4', 'a.zip', 'a', '']) {
     assert.equal(classifySource(name), 'unsupported', name)
   }
@@ -615,7 +613,7 @@ test('allocates a markdown target for a convertible file without creating it', (
     })
     assert.equal(target.filename, '信用卡手册.md')
     assert.equal(target.path, join(docs, '信用卡手册.md'))
-    // 只是取名字：后端可能转失败，留一个空文件比什么都没有更糟
+    // 이름만 지정: 백엔드가 실패할 수 있으므로, 아무것도 없는 것보다 빈 파일을 두는 것이 낫다.
     assert.throws(() => readFileSync(target.path), /ENOENT/)
   })
 })

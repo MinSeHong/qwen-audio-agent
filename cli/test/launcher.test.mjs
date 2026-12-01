@@ -179,7 +179,7 @@ test('dispatches skill commands straight to the skills CLI', async () => {
     ),
     0,
   )
-  // 安装目标是“本机存在的后台 ∪ 当前后台”名单，而非全量。
+  // 설치 대상은 '현재 존재하는 백엔드 ∪ 현재 백엔드' 목록이며, 전체가 아닙니다.
   assert.deepEqual(
     skillCalls[0],
     ['add', 'owner/repo', ['review'], false, ['claude-code', 'opencode']],
@@ -194,7 +194,7 @@ test('dispatches skill commands straight to the skills CLI', async () => {
     0,
   )
   assert.deepEqual(skillCalls[0], ['add', 'owner/repo', [], true, undefined])
-  // --list 只枚举，不输出安装后的生效提示。
+  // --list는 열거만 수행하며, 설치 후 활성화 알림은 출력하지 않습니다.
   assert.doesNotMatch(output(), /gateway restart/)
 
   skillCalls.length = 0

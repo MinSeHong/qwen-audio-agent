@@ -35,6 +35,7 @@ import {
   createPlaybackOutputFollow,
 } from './playback-lifecycle.js'
 import { t } from '../i18n.js'
+import { gatewayErrorLabel } from '../presentation.js'
 import {
   createGatewayWebSocket,
   gatewayRealtimeUrl,
@@ -148,13 +149,13 @@ function sameCapabilities(left, right) {
 
 function microphoneErrorText(reason) {
   return {
-    permission_denied: t('麦克风权限未开启，请在系统设置中允许后重试'),
-    device_missing: t('未检测到可用麦克风'),
-    device_unavailable: t('麦克风正被其他应用占用，请稍后重试'),
-    unsupported: t('当前环境不支持麦克风输入'),
+    permission_denied: '麦克风权限未开启，请在系统设置中允许后重试',
+    device_missing: '未检测到可用麦克风',
+    device_unavailable: '麦克风正被其他应用占用，请稍后重试',
+    unsupported: '当前环境不支持麦克风输入',
   }[microphoneErrorKind(reason)]
     || reason?.message
-    || String(reason || t('无法打开麦克风'))
+    || String(reason || '无法打开麦克风')
 }
 
 export function realtimeModelStatus(health = {}) {
@@ -332,7 +333,7 @@ export default function useRealtimeVoice({
   const activateAudio = useCallback(() => {
     const AudioContext = window.AudioContext || window.webkitAudioContext
     if (!AudioContext) {
-      setError(t('当前浏览器不支持实时语音播放'))
+      setError('当前浏览器不支持实时语音播放')
       setVisualError(true)
       return false
     }
@@ -340,7 +341,7 @@ export default function useRealtimeVoice({
       audioRef.current = new AudioContext()
     }
     audioRef.current.resume().catch(reason => {
-      setError(reason?.message || t('语音播放没有成功启用，请再点一次开启语音'))
+      setError(reason?.message || '语音播放没有成功启用，请再点一次开启语音')
       setVisualError(true)
     })
     return true
@@ -524,7 +525,7 @@ export default function useRealtimeVoice({
         'playback_error',
       )
     }
-    setError(reason?.message || String(reason || t('语音播放失败')))
+    setError(reason?.message || String(reason || '语音播放失败'))
     setVisualError(true)
   }, [sendPlaybackEvent])
 
@@ -547,7 +548,7 @@ export default function useRealtimeVoice({
   }) => {
     const context = audioRef.current
     if (!context) {
-      failPlayback(responseId, t('语音播放尚未启用'))
+      failPlayback(responseId, '语音播放尚未启用')
       return
     }
     const playback = playbackRef.current
@@ -636,7 +637,7 @@ export default function useRealtimeVoice({
   const play = useCallback((base64, sampleRate = OUTPUT_RATE, responseId = '') => {
     const context = audioRef.current
     if (!context) {
-      failPlayback(responseId, t('语音播放尚未启用'))
+      failPlayback(responseId, '语音播放尚未启用')
       return
     }
     let item
@@ -704,7 +705,7 @@ export default function useRealtimeVoice({
           setVisualError(false)
           flushPendingManualInputs()
         } else if (event.state === 'unavailable') {
-          setError(event.message || t('语音前台连接异常，正在重试'))
+          setError(event.message || '语音前台连接异常，正在重试')
           setVisualError(true)
         }
       }
@@ -809,7 +810,7 @@ export default function useRealtimeVoice({
             type: GatewayServerEvent.VOICE_CONNECTION,
             state: 'unavailable',
           })
-          setError(t('实时语音连接中断，正在重连'))
+          setError('实时语音连接中断，正在重连')
           setVisualError(true)
         } else if (status.state === 'disconnected') {
           setImageBufferAvailable(false)
@@ -819,7 +820,7 @@ export default function useRealtimeVoice({
           type: GatewayServerEvent.GATEWAY_DISCONNECTED,
         }
         dispatchClientState(disconnectedEvent)
-          setError(t('实时语音连接中断，正在重连'))
+          setError('实时语音连接中断，正在重连')
           setVisualError(true)
           eventRef.current?.(disconnectedEvent)
         } else if (['occupied', 'replaced', 'revoked'].includes(status.state)) {
@@ -830,13 +831,13 @@ export default function useRealtimeVoice({
             type: GatewayServerEvent.GATEWAY_DISCONNECTED,
           }
           dispatchClientState(disconnectedEvent)
-          setError(t(
+          setError(
             status.state === 'occupied'
               ? 'Gateway 正由另一个客户端使用'
               : status.state === 'replaced'
                 ? '当前连接已被另一个客户端接管'
                 : '当前设备的访问权限已被撤销，请重新配对',
-          ))
+          )
           setVisualError(true)
           eventRef.current?.(disconnectedEvent)
           if (
@@ -943,7 +944,7 @@ export default function useRealtimeVoice({
       inputErrorRef.current?.(message)
     }
     if (!navigator.mediaDevices?.getUserMedia) {
-      failInput(t('无法打开麦克风'))
+      failInput('无法打开麦克风')
       return undefined
     }
     const unsupportedInput = message => {
@@ -955,10 +956,10 @@ export default function useRealtimeVoice({
       mediaDevices: navigator.mediaDevices,
       acquire: async () => {
         if (!activateAudio()) {
-          throw unsupportedInput(t('当前浏览器不支持实时语音播放'))
+          throw unsupportedInput('当前浏览器不支持实时语音播放')
         }
         const context = audioRef.current
-        if (!context) throw unsupportedInput(t('无法初始化实时语音播放'))
+        if (!context) throw unsupportedInput('无法初始化实时语音播放')
         if (context.state === 'suspended') await context.resume()
         const media = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -1058,8 +1059,8 @@ export default function useRealtimeVoice({
         setCaptureReady(false)
         if (captureState.error && captureState.recoverable) {
           setError(captureState.state === 'unavailable'
-            ? t('未检测到可用麦克风，连接设备后会自动恢复')
-            : t('正在切换麦克风'))
+            ? '未检测到可用麦克风，连接设备后会自动恢复'
+            : '正在切换麦克风')
           setVisualError(true)
         }
       },
@@ -1116,8 +1117,7 @@ export default function useRealtimeVoice({
     sendSocketEvent({ type: 'interrupt' })
   }
 
-  // 桌面唤起（快捷键/托盘）时显式唤醒 Gateway：唤醒词开启时 socket 在休眠
-  // 期间保持连接，不会重发 connect，需要专门的事件恢复前台语音连接。
+  // 단축키나 트레이로 데스크톱을 깨우면 게이트웨이에도 깨우기 이벤트를 보낸다. 호출어가 활성화된 상태에서는 소켓 연결이 절전 중에도 유지되어 connect 이벤트가 다시 발생하지 않는다.
   const wake = useCallback(() => (
     sendSocketEvent({ type: GatewayClientEvent.WAKE })
   ), [sendSocketEvent])
@@ -1125,7 +1125,7 @@ export default function useRealtimeVoice({
   const requestGateway = useCallback((type, payload = {}) => {
     const client = socketRef.current
     if (!client?.request) {
-      return Promise.reject(Object.assign(new Error('Gateway 尚未连接'), {
+      return Promise.reject(Object.assign(new Error(t('Gateway 尚未连接')), {
         code: 'client_not_ready',
       }))
     }
@@ -1200,7 +1200,7 @@ export default function useRealtimeVoice({
     visualState: visualVoiceState(state),
     inputReady,
     imageBufferAvailable,
-    error,
+    error: gatewayErrorLabel(error),
     visualError,
     connectionState,
     wakeWordActive,

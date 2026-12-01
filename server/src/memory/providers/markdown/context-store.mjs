@@ -79,9 +79,8 @@ export class MarkdownContextStore {
     scope,
     personalOwnerId = 'user_personal',
     maxChars = 8000,
-    // maxChars 是「注入预算」而非存储上限：超出后仍然写盘保留全量，
-    // 只在 read()/list() 注入时截断并给出告警（读写两侧行为一致）。
-    // hardMaxChars 是防失控的绝对上限，只有它才拒绝写入。
+    // maxChars는 '주입 예산'이 아니라 저장 한도입니다. 이를 초과해도 디스크에 전체 데이터를 그대로 기록하며, read()/list() 시에만 절단하고 경고만
+    // 표시합니다(읽기/쓰기 양쪽에서 일관된 동작). hardMaxChars는 제어 실패를 막는 절대적 상한선으로, 오직 이 값만이 쓰기 요청을 거부합니다.
     hardMaxChars = null,
     template = '',
     onWarning = warning => console.warn(warning.message),
@@ -117,8 +116,8 @@ export class MarkdownContextStore {
     try {
       const content = text(readFileSync(path, 'utf8')).trim()
       if ([...content].length > this.maxChars) {
-        // 文档现状就超预算（可能由上一次写入或外部编辑造成）——注入会被截断，
-        // 这个状态必须让上层看见，而不是被"读成功"清掉。
+        // 문서 상태가 예산을 초과함 (이전 쓰기 또는 외부 편집으로 인해 발생 가능) — 주입이 잘려나갈 수 있으므로, 이 상태를 상위 계층에 노출해야 하며 '성공 읽기'로
+        // 지워져서는 안 됨.
         this.warn(
           `${basename(path)} 已超过注入预算 ${this.maxChars} 个字符`
           + `（当前 ${[...content].length}）：注入时会被截断。`,
@@ -210,8 +209,8 @@ export class MarkdownContextStore {
         document: publicDocument(this.scope, current),
       }
     }
-    // 只有超出绝对上限才拒绝：注入预算（maxChars）被突破时仍然写盘保留全量，
-    // 由 read()/list() 负责截断并告警，避免用户的记忆因为"太长"而直接写不进去。
+    // 절대 상한을 초과할 때만 거부: 주입 예산(maxChars)이 초과되어도 디스크에 전체 데이터를 기록하고, read()/list()에서 이를 잘라내고 경고를
+    // 발생시켜 사용자가 "너무 길다"라고 기억하는 것을 방지합니다.
     if ([...next].length > this.hardMaxChars) {
       const error = new Error(
         `${basename(this.filePath)} 已超出绝对上限 ${this.hardMaxChars} 个字符，请先精简`,
@@ -241,8 +240,8 @@ export class MarkdownContextStore {
     writeFileSync(temporary, content, { encoding: 'utf8', mode: 0o600 })
     replaceFileSync(temporary, path)
     chmodSync(path, 0o600)
-    // 写盘成功清除 I/O 类告警，但保留"超出注入预算"这类仍然成立的状态告警：
-    // 它描述的是文档现状（注入会被截断），不会因为写成功而消失。
+    // 디스크 쓰기 성공 시 I/O 관련 경고는 제거되지만, '주입 예산 초과'와 같은 여전히 유효한 상태 경고는 유지됩니다: 이는 문서의 현재 상태를 설명하며(주입이
+    // 절단됨), 디스크 쓰기가 성공하더라도 사라지지 않습니다.
     if (!this.warning?.overBudget) {
       this.warning = null
     }

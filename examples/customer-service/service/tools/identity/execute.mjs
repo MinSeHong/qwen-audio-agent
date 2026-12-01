@@ -1,22 +1,19 @@
 import { clean, toolResult } from '../shared.mjs'
 
-// 核验是所有流程的前置门，所以它在前端面 —— 延迟直接影响体验。
-// 它是只读的（查库里有没有这个人），写入的只有会话级的 identity 标记。
+// 본인 확인은 모든 절차의 전제 조건이고 지연이 사용자 경험에 직접 영향을 미치므로 프런트엔드에서 처리한다. 고객 데이터베이스는 조회만 하며 쓰는 값은 세션의
+// identity 표시뿐이다.
 //
-// 【为什么按域分支而不是写两份工具】
-// 两个域的核验判据不同：
-//   零售  注册邮箱        或  姓名 + 收货地址邮编
-//   航空  会员号          或  姓名 + 证件号后四位
-// 但工具名必须保持 verify_identity 一个 —— 否则人设、前台白名单、
-// guards.json 的 preconditions 全都要分域再写一遍，而那些本来是域无关的。
+// 왜 도메인별 분기 대신 두 개의 도구를 작성하는가? 두 도메인의 검증 기준이 다르기 때문입니다:
+//   소매는 등록 이메일 하나 또는 이름과 배송지 우편번호로 본인을 확인한다.
+//   항공은 회원 번호 하나 또는 이름과 신분증 번호 끝 네 자리로 본인을 확인한다. 도구명은 verify_identity 하나로 유지해야 도메인 공통인 페르소나,
+// 프런트엔드 허용 목록, guards.json의 preconditions를 도메인마다 다시 작성할 필요가 없다.
 //
-// 判据表放在这里而不是 guards.json：它不是「可以调的业务参数」，
-// 是「这个域的账户长什么样」，属于数据模型的一部分。
-// 管理员改 policy 改不动它，改的话得连 db.json 一起改。
+// 판정표가 guards.json이 아닌 여기에 배치된 이유는, 이것이 '조정 가능한 비즈니스 파라미터'가 아니라 '이 도메인의 계정 구조를 정의하는 데이터 모델의
+// 일부'이기 때문입니다. 관리자가 policy를 수정한다고 해서 이를 변경할 수 없으며, 변경하려면 db.json과 함께 수정해야 합니다.
 
 const DOMAIN_RULES = Object.freeze({
   retail: {
-    // 每种方式要哪些字段，缺了就提示补哪个
+    // 각 방식마다 필요한 필드가 있으며, 누락된 경우 해당 필드를 입력하라는 메시지가 표시됩니다.
     methods: [
       { id: 'email', label: '邮箱', requires: ['email'] },
       { id: 'name_zip', label: '姓名+邮编', requires: ['name', 'zip'] },
@@ -27,8 +24,8 @@ const DOMAIN_RULES = Object.freeze({
       const email = clean(args.email)
       if (email) {
         const needle = email.toLowerCase()
-        // 空邮箱不能参与匹配：库里有刻意留空 email 的用户（陈静），
-        // 若拿空串去比，任何没填邮箱的请求都会命中她。
+        // 빈 이메일은 매칭에 참여하지 않습니다: 데이터베이스에는 의도적으로 빈 이메일을 가진 사용자(진정)가 존재하므로, 빈 문자열로 비교하면 모든 이메일이 입력되지 않은
+        // 요청이 그녀에게 매칭됩니다.
         const user = db.users.find(item => item.email && item.email.toLowerCase() === needle)
         return user ? { user, method: 'email' } : null
       }
@@ -53,8 +50,7 @@ const DOMAIN_RULES = Object.freeze({
       }
       const name = clean(args.name)
       const idTail = clean(args.idTail)
-      // 【证件后四位单独不能核验】细则第一条：姓名与证件号后四位「两项同时一致」。
-      // 后四位的碰撞概率是万分之一，单独用它等于没核验。
+      // 신분증 번호 끝 네 자리만으로는 본인을 확인할 수 없다. 세칙 제1조에 따라 이름과 끝 네 자리가 모두 일치해야 한다. 끝 네 자리는 1만 분의 1 확률로 겹친다.
       const user = db.users.find(item => item.name === name && item.idTail === idTail)
       return user ? { user, method: 'name_id' } : null
     },
@@ -67,8 +63,8 @@ function rulesFor(domain) {
   return rules
 }
 
-// 哪些方式给了「一部分」参数 —— 用来区分「什么都没给」和「给了一半」。
-// 这个区分对模型有用：前者要问「请提供 X 或 Y」，后者要问「还缺 Z」。
+// 어떤 방식이 `partial` 매개변수를 제공하여 "아무것도 주지 않은 경우"와 "반쯤 준 경우"를 구분하는가? 이 구별은 모델에게 유용하다: 전자는 "X 또는
+// Y를 제공해 달라"고 묻고, 후자는 "Z가 아직 부족합니다"라고 묻는다.
 function partiallySupplied(rules, args) {
   return rules.methods.some(method => {
     const filled = method.requires.filter(key => clean(args[key]))
@@ -100,9 +96,9 @@ export function executeIdentityTool(name, args, { store, sessionId, surface }) {
     method => method.requires.every(key => clean(args[key])),
   )
 
-  // 参数缺失要给出【下一步该问什么】，而不是只说「参数错误」。
-  // 模型拿到「请索要会员号，或者姓名和证件后四位」会去问客户；
-  // 拿到「invalid arguments」则可能反复重试同一个空调用。
+  // 매개변수가 누락되었을 때 단순히 "매개변수 오류"라고만 알려주는 대신, "다음에 무엇을 물어봐야 하는지"를 제시해야 합니다. 모델이 "회원 번호를 요청하거나 이름과
+  // 신분증 마지막 4 자를 요청해 보세요"라는 지시를 받으면 고객에게 질문하게 되지만, "invalid arguments(유효하지 않은 인수)"라는 지시를 받으면
+  // 동일한 호출을 반복적으로 재시도할 수 있습니다.
   if (!complete) {
     const content = partiallySupplied(rules, args) ? rules.askPartial : rules.ask
     store.appendAudit(sessionId, { tool: name, surface, ok: false, summary: content })
@@ -112,8 +108,8 @@ export function executeIdentityTool(name, args, { store, sessionId, surface }) {
   const matched = rules.match(session.db, args)
 
   if (!matched) {
-    // 【不说「这个客户不存在」】那等于确认或否认账户是否存在，
-    // 细则第十条明令禁止。只说这次没匹配上，让客户换一种方式再试。
+    // 세칙 10조는 계정의 존재 여부를 확인해 주거나 부인하는 것을 금지한다. “고객이 존재하지 않는다”고 답하지 않고 이번 정보와 일치하는 기록이 없으니 다른 방법으로
+    // 시도해 달라고 안내한다.
     const content = '这次没能匹配到账户。可以换另一种方式再核验一次。'
     store.appendAudit(sessionId, {
       tool: name,
@@ -135,9 +131,8 @@ export function executeIdentityTool(name, args, { store, sessionId, surface }) {
   })
   return toolResult(content, store.mutable(sessionId), true, {
     verified: true,
-    // 【两个都返回】customerName 给界面显示，userId 给后续工具做归属过滤。
-    // 我改这个文件时一度只留了 userId，测试立刻抓到 —— 客户名字是
-    // client 面板和审计摘要都在用的东西。
+    // customerName을 인터페이스에 표시하고, userId를 후속 도구의 소유자 필터링에 사용합니다. 이 파일을 수정할 때 customerName만 남겨두었으나
+    // 테스트에서 바로 발견되었습니다 — 고객 이름은 클라이언트 패널과 감사 요약 모두에서 사용되는 항목이기 때문입니다.
     customerName: matched.user.name,
     userId: matched.user.userId,
   })

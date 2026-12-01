@@ -24,7 +24,7 @@ function isTurnTimeout(error) {
   return TURN_TIMEOUT_PATTERN.test(String(error?.message || error || ''))
 }
 
-// harness.numberArg 只接受正数，重试次数需要允许 0 来完整关闭重试。
+// `harness.numberArg`는 양수만 허용하므로, 재시도 횟수를 0으로 설정하여 재시도를 완전히 끄도록 허용해야 합니다.
 function countArg(args, key, fallback) {
   if (!args.has(key)) return fallback
   const value = Number(args.get(key))
@@ -345,7 +345,7 @@ async function attemptCase(caseItem, {
       const call = realtimeFunctionCall(event)
       if (!call) return
       if (activeTurnIndex === null) {
-        // 落在轮次边界之外的调用会被丢弃，记录下来避免被误读成模型漏调。
+        // 턴 경계 밖의 호출은 버려진다. 모델이 호출을 누락한 것으로 오해하지 않도록 이 사실을 기록한다.
         ignoredCalls.push({
           name: call.name,
           arguments: call.arguments,
@@ -422,8 +422,8 @@ async function attemptCase(caseItem, {
             })
             break
           } catch (error) {
-            // 只重试“死寂型”超时：这一轮既没有工具调用也没有文本，重发音频不会造成重复调用。
-            // 已经有产出却超时属于生成卡顿，重发会污染 trace，直接上抛给 case 级重启。
+            // 도구 호출과 텍스트가 모두 없는 응답 시간 초과만 재시도한다. 이 경우 오디오를 다시 보내도 호출이 중복되지 않는다. 이미 출력을 낸 뒤 시간 초과가 발생하면
+            // 생성이 멈춘 것이므로 오디오를 재전송해 trace를 뒤섞지 말고 예외를 올려 해당 케이스를 재시작한다.
             const silent = calls.length === callsBefore
               && assistantMessages.length === messagesBefore
             if (!isTurnTimeout(error) || !silent || attempt >= turnRetries) {
@@ -482,8 +482,8 @@ async function attemptCase(caseItem, {
   }
 }
 
-// 超时可能来自推流、provider 连接或生成停顿。整条 case 最多跑 caseAttempts 次；
-// 若每次都在同一轮失败，判定为该测点的稳定缺陷，否则记为基础设施抖动。
+// 타임아웃은 스트리밍, provider 연결 또는 생성 정지로부터 발생할 수 있습니다. 전체 case는 최대 caseAttempts 회 실행됩니다; 만약 모든 시도가
+// 동일한 라운드에서 실패하면 해당 테스트 포인트의 안정적 결함으로 판단하고, 그렇지 않으면 인프라스트럭처 진동으로 기록합니다.
 async function runCase(caseItem, options) {
   const maxAttempts = Math.max(1, options.caseAttempts)
   const attempts = []
@@ -503,7 +503,7 @@ async function runCase(caseItem, options) {
       error: trace.error?.message ?? null,
       error_kind: trace.error?.kind ?? null,
     })
-    // 取推进最远的一次作为记分依据，并在报告中标注，避免隐式挑选好成绩。
+    // 가장 멀리 추진된 기록을 점수 산정의 근거로 삼고 보고서에 명시하여, 암묵적으로 좋은 결과만 선택되는 것을 방지합니다.
     if (!selected || trace.completed_turns > selected.completed_turns) selected = trace
     if (!trace.error) break
   }

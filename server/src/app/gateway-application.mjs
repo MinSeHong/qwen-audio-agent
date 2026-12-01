@@ -218,8 +218,8 @@ const gatewayAccessRuntime = gatewayAccess || new GatewayAccessManager({
   }),
   personalOwnerId: config.personalOwnerId,
 })
-// 麦克风抢占控制面：外部宿主（输入法、平台应用）需要录音时通过
-// /api/input/suspend 宣告，Gateway 责成所有客户端停采；持有过期自动恢复。
+// 마이크로폰 점유 제어: 외부 호스트(입력법, 플랫폼 앱)가 녹음을 필요로 할 경우 `/api/input/suspend`를 통해 알리고 Gateway는 모든
+// 클라이언트의 녹음을 중지시킵니다. 점유가 만료되면 자동으로 복원됩니다.
 const inputArbitration = new InputArbitration({ logger })
 taskManager.configureRetention({
   terminalTtlMs: config.taskTerminalTtlMs,
@@ -286,8 +286,8 @@ const operationAudit = new OperationAudit({
   filePath: config.memoryAuditPath,
   onWarning: warning => logger.warn('background.audit_warning', { warning }),
 })
-// 后台轻量分析共用一套文本模型调用；没有 API key 时为 null，依赖它的
-// 记忆学习、会话摘要和资料摘要模块各自静默禁用，本地纯语音链路不受影响。
+// 백엔드 경량 분석은 하나의 텍스트 모델 호출을 공유하며, API 키가 없을 경우 null이 되며 이를 의존하는 기억 학습, 대화 요약 및 자료 요약 모듈이 각각
+// 조용히 비활성화되고 로컬 순수 음성 링크는 영향을 받지 않습니다.
 const textModelCall = config.memoryAutoEnabled
   ? createOpenAiCompatibleTextCall({
       baseUrl: config.memoryBaseUrl,
@@ -306,10 +306,8 @@ const {
   frontendMemory: frontendMemoryRuntime = null,
   frontendKnowledge: frontendKnowledgeRuntime = null,
 } = optionalServices
-// 会话摘要：只记「聊了哪些话题 + 一句要点」，是 recall 工具的唯一
-// 数据来源。刻意不注入 instructions —— 这类数据每场都在变，注进去会让 prompt
-// 前缀每场都变、前缀缓存大面积失效。没有 API key 时摘要器为 null，池子空转，
-// 工具也不会暴露给模型。
+// 세션 요약은 대화 주제와 한 줄 요점만 기록하며 recall 도구의 유일한 데이터 소스다. 세션마다 바뀌는 값을 instructions에 넣으면 prompt
+// 접두사가 달라져 캐시가 무효화되므로 주입하지 않는다. API 키가 없으면 요약기는 null이고 풀은 작업 없이 대기하며 recall 도구를 모델에 노출하지 않는다.
 let sessionDigests = null
 let sessionSummariser = null
 if (config.sessionDigestEnabled) {
@@ -324,9 +322,8 @@ if (config.sessionDigestEnabled) {
         audit: operationAudit,
         llmCall: textModelCall,
         logger,
-        // 把本场派过的活沉淀进摘要。排除 control（「查一下那个任务的进展」这个
-        // 动作本身）与 reminder（未来要做的事，不属于「做过什么」）。
-        // 只取 objective 与 id，状态留给检索时实时读 —— 摘要里存状态会冻结。
+        // 이 세션에서 수행된 작업을 요약에 기록합니다. control(작업 진행 확인과 같은 동작 자체)과 reminder(미래 작업, '무엇을 했는지'가 아님)을 제외하고
+        // objective와 id만 추출합니다. 상태는 검색 시 실시간으로 조회하므로 요약에는 포함하지 않습니다.
         listSessionWork: ({ ownerId, sessionId }) => taskManager
           .list({ ownerId, sessionId })
           .filter(task => task.kind === 'work' || task.kind === 'scheduled_task')

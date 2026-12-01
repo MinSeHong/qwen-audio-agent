@@ -4,9 +4,8 @@ import { readFileSync } from 'node:fs'
 import { startCustomerServiceGateway } from '../server.mjs'
 import { frontendToolNames, toolDefinitions } from '../../service/tools/registry.mjs'
 
-// 网关装配的测试。它不起真实语音会话 —— 那要 API key 和三个进程。
-// 这里只断言【装配出来的能力面是对的】，因为出问题的恰恰是这一层：
-// 工具多了一个不该有的，功能上一切正常，只是模型会走错路。
+// 게이트웨이 어셈블리의 테스트다. 실제 음성 세션을 시뮬레이션하지는 않는다 — API key와 세 개의 프로세스가 필요하기 때문이다. 여기서는 [어셈블리된 능력면이
+// 맞는지]만 주장한다. 문제가 발생한 게 바로 이 계층이기 때문: 도구가 하나 더 불필요하게 추가되었고, 기능 자체는 정상이었지만 모델이 잘못된 길을 선택했다.
 
 async function withGateway(probe) {
   const runtime = startCustomerServiceGateway({ port: 0 })
@@ -20,11 +19,10 @@ async function withGateway(probe) {
 }
 
 test('前台不暴露联网检索能力', async () => {
-  // 【这条是实测踩出来的】客户问退货政策，模型调了 web_search，
-  // 拿回来的是昆明本地宝、法律咨询、书法拍卖（「明远」被搜成「明星大侦探」），
-  // 然后建议客户自己去查细则 —— 而细则就在 domains/retail/policy.md 里。
+  // 반품 문의에서 모델이 web_search로 쿤밍 생활 정보, 법률 상담, 서예 경매 결과를 찾은 적이 있다. 밍위안을 다른 이름으로 검색한 뒤 고객에게 직접 세칙을
+  // 찾아보라고 했지만, 필요한 세칙은 이미 domains/retail/policy.md에 있었다.
   //
-  // 客服的信息边界是封闭的：能说的话只该来自 policy 和数据库。
+  // 고객 정보의 경계는 폐쇄적이다: 말할 수 있는 것은 policy와 데이터베이스에서만 가져올 수 있어야 한다.
   await withGateway(async (base) => {
     const response = await fetch(`${base}/api/health`)
     const health = await response.json()
@@ -43,15 +41,13 @@ test('前台不暴露联网检索能力', async () => {
 })
 
 test('前台不装配用户画像', async () => {
-  // 【客服的会话之间必须互不相识】每通电话是不同的客户。
+  // 상담 전화마다 고객이 다르므로 한 세션의 정보가 다른 세션으로 넘어가면 안 된다.
   //
-  // 框架默认建一个 Markdown provider 读写 .runtime/USER.md 与 MEMORY.md，
-  // 而那份内容会进模型上下文（realtime-session-runtime.mjs 的 memories）。
-  // 偏好晋升器默认是关的，所以不会自动写入 —— 但只要有人往 USER.md 里写一句，
-  // 它就出现在【每一通】电话的 prompt 里。那是串号。
+  // 프레임워크는 기본적으로 Markdown provider를 생성하여 .runtime/USER.md와 MEMORY.md를 읽고 쓰며, 이 내용은 모델 컨텍스트에
+  // 포함됩니다 (realtime-session-runtime.mjs의 memories). 선호도 승격기는 기본적으로 꺼져 있으므로 자동으로 기록되지 않지만, 누군가
+  // USER.md에 한 줄을 쓴다면 그것은 모든 전화 통화의 프롬프트에 포함됩니다. 그것이 고유 식별자입니다.
   //
-  // 座舱保留它是对的：一台车对一个车主。判据不是「要不要记忆」，
-  // 是「会话对面是不是同一个人」。
+  // 대시보드에서 이 기능을 유지하는 것은 맞습니다: 한 대의 차는 한 명의 소유자입니다. 판단 기준이 "기억해야 하는지"가 아니라 "대화 상대방이 같은 사람인지"입니다.
   await withGateway(async (base) => {
     const health = await (await fetch(`${base}/api/health`)).json()
     const memory = health.frontendMemory || {}
@@ -62,7 +58,7 @@ test('前台不装配用户画像', async () => {
 })
 
 test('policy 检索源装上了，且是当前域的', async () => {
-  // 关掉联网后必须有正确来源，否则模型只剩反问客户或凭常识编两条路。
+  // 연결을 끄면 반드시 올바른 출처가 있어야 합니다. 그렇지 않으면 모델은 고객에게만 되묻거나 상식으로 두 가지 길을 만들어냅니다.
   await withGateway(async (base) => {
     const health = await (await fetch(`${base}/api/health`)).json()
     const knowledge = health.frontendKnowledge || {}
@@ -73,12 +69,12 @@ test('policy 检索源装上了，且是当前域的', async () => {
 })
 
 test('前台白名单里没有需要客户批准的工具', async () => {
-  // 【按判据断言，不写死清单】
-  // 原本是 deepEqual 一个五个名字的数组，于是把 transfer_to_human 挪到前台
-  // 就红了 —— 而它要守的是「涉款和不可逆的不能在前台」，不是「恰好五个」。
+  // 【판단 기준에 따라 명제 짓기, 고정된 목록 쓰지 않기】originally deepEqual로 5개 이름의 배열을 비교했는데, transfer_to_human을
+  // 프론트엔드로 옮기면 빨간색 오류가 뜨게 됩니다 — 여기서 지키는 것은 "금액 관련과 비가역 작업은 프론트엔드에 올 수 없다"고 하는 것이 아니라 "정확히 다섯
+  // 가지여야 한다"는 것이 아닙니다.
   //
-  // 判据来自 registry 的标注：monetaryHint 或 destructiveHint 为真的
-  // 必须走后台，那样才能用 auth_required 让任务挂起等客户批准。
+  // 판단은 registry의 라벨에서 나옵니다: monetaryHint 또는 destructiveHint가 true 인 것은 반드시 백엔드를 거쳐야 하며, 그렇게 해야
+  // auth_required를 통해 작업을 중단하고 고객 승인을 기다릴 수 있습니다.
   const mcp = JSON.parse(readFileSync(
     new URL('../frontend-mcp.json', import.meta.url), 'utf8',
   ))
@@ -92,15 +88,15 @@ test('前台白名单里没有需要客户批准的工具', async () => {
     assert.equal(tool.annotations.destructiveHint, false,
       `${name} 不可逆，不该在前台`)
   }
-  // 这几个是明确要走后台的，任何时候都不能出现在前台
+  // 여기서는 백엔드로 반드시 가야 하는 것들입니다. 언제든지 프론트엔드에 나타나면 안 됩니다.
   for (const forbidden of ['cancel_order', 'return_items', 'modify_address']) {
     assert.ok(!tools.includes(forbidden), `${forbidden} 不该在前台白名单里`)
   }
 })
 
 test('每个前台工具的描述都写了选用规则', async () => {
-  // manifest 里的 title 太短（「订单列表」），撑不起「模型什么时候该调它」。
-  // 描述是模型选工具的唯一依据，所以这里要求它足够长。
+  // manifest의 title이 너무 짧음 ("주문 목록")이라서 "모델이 언제 이를 호출해야 하는지"를 담을 수 없습니다. 설명은 모델이 도구를 선택하는 유일한
+  // 근거이므로, 여기서는 충분히 길어야 합니다.
   const mcp = JSON.parse(readFileSync(
     new URL('../frontend-mcp.json', import.meta.url), 'utf8',
   ))
@@ -115,8 +111,8 @@ test('每个前台工具的描述都写了选用规则', async () => {
 
 test('spawn_thinking 按当前前台工具边界路由，且提交后不承诺结果', async () => {
   const { CUSTOMER_SERVICE_SPAWN_THINKING_DESCRIPTION } = await import('../spawn-thinking-tool.mjs')
-  // 涉及金额的操作会挂起等客户批准。模型若在提交后就说「已经办好了」，
-  // 客户随后又被问一次要不要办，两句话对不上。
+  // 금액이 관련된 작업은 고객 승인을 기다리며 중단됩니다. 모델이 제출 후 "이미 처리 완료"라고 말하면, 고객이 다시 한 번 승인 여부를 묻게 되어 두 가지 설명이
+  // 맞지 않게 됩니다.
   assert.match(CUSTOMER_SERVICE_SPAWN_THINKING_DESCRIPTION, /不要向客户承诺结果|不要说「已经帮您办好了」/)
   assert.match(CUSTOMER_SERVICE_SPAWN_THINKING_DESCRIPTION, /当前可见的前台工具能完整完成/)
   assert.match(CUSTOMER_SERVICE_SPAWN_THINKING_DESCRIPTION, /只能查询、不能完成后续业务/)
@@ -164,20 +160,19 @@ test('前台 MCP 地址由环境变量注入，不写死端口', async () => {
   assert.ok(!raw.includes('127.0.0.1'), '配置文件里不该出现本机地址')
 })
 
-// ── 白名单必须与 service 的前台工具面逐个对齐（按域）──
+// 각 도메인의 허용 목록을 service가 프런트엔드에 제공하는 도구와 하나씩 대조한다.
 
 test('每个域的前台白名单与 service 实现完全一致', () => {
-  // 【这条守着一个实测发现的严重遗漏】
-  // 人设按域换了，但 frontend-mcp.json 只有一份而且是零售的，
-  // 于是航空会话里模型能用的前台工具只剩两个核验：
-  //   白名单有但航空未实现  list_orders / get_order / check_variant（调了报错）
-  //   航空实现了但未放行    list_reservations / get_reservation / get_flight_status
+  // 【이 규칙은 테스트에서 발견된 심각한 누락을 막음】인물은 도메인에 따라 바뀌지만 frontend-mcp.json은 하나뿐이며 소매용이므로, 항공 세션에서는 모델이
+  // 사용할 수 있는 프론트엔드 도구가 검증 두 개만 남습니다:
+  //   허용 목록에는 있지만 항공 도메인에는 구현되지 않아 호출하면 오류가 나는 도구는 list_orders, get_order, check_variant다.
+  //   항공에서 구현되었으나 프론트엔드에서 허용되지 않은 것: list_reservations / get_reservation / get_flight_status
   //
-  // 也就是说航空客服根本查不了预订和航班。而这个错不会报任何异常 ——
-  // 模型只是「没有那个工具」，然后开始编或者说办不了。
+  // 즉 항공 고객 서비스는 예약과 비행 정보를 전혀 조회할 수 없습니다. 이 오류는 예외도 보고하지 않습니다 — 모델은 단순히 "그 도구가 없다"고 하고, 그다음에
+  // 가짜거나 불가능한 답변을 시작합니다.
   //
-  // 我当时宣称「两组域配置真的隔离」，只验了 policy 检索源和 service 的
-  // 工具面，没验网关这一层。一条断言就能永久拦住这类错。
+  // 저는 "두 개의 도메인 설정이 실제로 격리된다"고 주장했는데, 정책 검색 소스와 서비스의 도구 면만 확인했고 게이트웨이 계층은 확인하지 않았습니다. 하나의 명제가
+  // 이런 오류를 영구히 막을 수 있습니다.
   for (const [domain, file] of [
     ['retail', '../frontend-mcp.json'],
     ['airline', '../frontend-mcp.airline.json'],
@@ -203,16 +198,16 @@ test('两个域的白名单确实不同 —— 否则上一条会因为共用一
   const retail = read('../frontend-mcp.json')
   const airline = read('../frontend-mcp.airline.json')
   assert.notDeepEqual(retail.slice().sort(), airline.slice().sort())
-  // 共用的三个：核验两个 + 转人工。
-  // 【transfer_to_human 是后来挪进前台的】客户说「我要人工」时最不该等，
-  // 而走后台要多一个 A2A 往返。它没有可批准的内容 —— 客户的话就是授权。
+  // 공통 도구 세 개는 본인 확인용 두 개와 상담원 연결용 한 개다.
+  // 고객이 상담원 연결을 요청할 때 지체하지 않도록 transfer_to_human을 프런트엔드로 옮겼다. 백엔드로 보내면 A2A 왕복이 한 번 더 필요하다. 고객이
+  // 직접 요청했으므로 추가 승인은 필요 없다.
   const shared = retail.filter(name => airline.includes(name))
   assert.deepEqual(shared.slice().sort(),
     ['identity_status', 'transfer_to_human', 'verify_identity'])
 })
 
 test('航空白名单里的每个工具都带选用规则说明', () => {
-  // description 决定模型什么时候调它。空描述等于让它猜。
+  // description이 모델이 언제 이를 호출할지 결정합니다. 빈 설명은 모델을 추측하게 만듭니다.
   const config = JSON.parse(
     readFileSync(new URL('../frontend-mcp.airline.json', import.meta.url), 'utf8'),
   )
@@ -223,9 +218,9 @@ test('航空白名单里的每个工具都带选用规则说明', () => {
 })
 
 test('航空网关会把白名单换成航空那份', async () => {
-  // 核实覆盖逻辑本身：CS_DOMAIN=airline 时环境变量指向 airline 那份。
-  // 【不实际启动网关】那要十秒且依赖外部服务；这里只验分支条件，
-  // 真实装载在浏览器实测里确认过（5 个工具、policy 检索源是云途航空）。
+  // 설정 재정의가 작동하는지 확인한다. CS_DOMAIN=airline이면 환경 변수가 항공 도메인용 파일을 가리켜야 한다.
+  // 여기서는 분기 조건만 검사한다. 게이트웨이를 실제로 시작하면 10초 정도 걸리고 외부 서비스가 필요하다. 항공 도메인의 도구 5개와 윈투항공 policy 검색
+  // 소스가 로드되는 것은 브라우저에서 확인했다.
   const source = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8')
   assert.match(source, /QWEN_AUDIO_FRONTEND_MCP_CONFIG/,
     '没有按域覆盖前台 MCP 配置的代码')

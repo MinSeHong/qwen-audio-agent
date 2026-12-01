@@ -57,7 +57,7 @@ test('sends both roles to the model but counts only user turns', async () => {
     ),
   })
   await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' })
-  // 助手轮要给模型看，否则读不出这场在围绕什么展开
+  // 대화의 주제를 파악하려면 모델에 어시스턴트의 발화도 전달해야 한다.
   assert.match(calls[0].user, /助手: 好的/)
   assert.match(calls[0].user, /用户: 帮我看看这个/)
 })
@@ -72,7 +72,7 @@ test('skips a session it already recorded', async () => {
   const { summariser, digests, calls } = harness()
   await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' })
   assert.equal(calls.length, 1)
-  // 重连会让同一场触发两次关闭钩子
+  // 다시 연결하면 같은 세션의 종료 훅이 두 번 호출될 수 있다.
   assert.equal(await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' }), null)
   assert.equal(calls.length, 1, '不该为同一场再调一次模型')
   assert.equal(digests.count(OWNER), 1)
@@ -125,7 +125,7 @@ test('a rejecting model call never escapes the hook', async () => {
   const { summariser, audit } = harness({
     reply: () => { throw new Error('模型不可用') },
   })
-  // 关闭路径不能被摘要失败打断
+  // 요약 생성에 실패해도 종료 절차를 마쳐야 한다.
   assert.equal(await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' }), null)
   assert.ok(audit.some(entry => entry.op === 'error'))
 })
@@ -140,7 +140,7 @@ test('records an audit entry with the accepted topics', async () => {
   assert.deepEqual(entry.detail.topics, ['记忆架构'])
 })
 
-// 任务台账终态只留 30 天，摘要留 90 天，所以派过的活要沉淀进摘要。
+// 완료된 작업은 작업 대장에 30일, 요약은 90일간 보관하므로 위임한 작업을 요약에도 남긴다.
 test('sinks the work dispatched in the session into the digest', async () => {
   const { summariser, digests } = harness({
     listSessionWork: () => [{ id: 't1', objective: '把压缩评测跑一遍' }],
@@ -155,7 +155,7 @@ test('records a session that only dispatched work and yielded no topic', async (
     reply: '{"topics":[],"gist":""}',
     listSessionWork: () => [{ id: 't1', objective: '整理季度报表' }],
   })
-  // 模型摘不出话题，但活确实派了 —— 这场仍然值得记
+  // 모델이 주제를 추출하지 못했어도 작업을 실제로 위임한 세션이므로 기록할 가치가 있다.
   const digest = await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' })
   assert.ok(digest)
   assert.equal(digests.count(OWNER), 1)
@@ -166,7 +166,7 @@ test('a throwing work collector never loses the digest', async () => {
     listSessionWork: () => { throw new Error('台账读不到') },
   })
   const digest = await summariser.maybeRun({ ownerId: OWNER, sessionId: 's_a' })
-  // 取不到任务只是少一个字段，不该连带丢掉整条摘要
+  // 작업을 가져오지 못하면 해당 필드만 생략하고 나머지 요약은 유지한다.
   assert.ok(digest)
   assert.deepEqual(digest.work, [])
   assert.equal(digests.count(OWNER), 1)

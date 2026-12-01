@@ -45,7 +45,7 @@ test('runs npx-cli.js with node instead of npx.cmd on Windows', () => {
     find,
     exists: path => [cli, `${directory}\\node.exe`].includes(path),
   }), { command: `${directory}\\node.exe`, args: [cli, ...args] })
-  // npm 生成的无扩展名 npx 是 POSIX 脚本，Windows 上必须查找 npx.cmd。
+  // npm으로 생성된 확장자 없는 npx는 POSIX 스크립트이므로 Windows 에서는 반드시 npx.cmd를 찾아야 함.
   assert.equal(found[0], 'npx.cmd')
 
   assert.deepEqual(skillsCliInvocation(args, {
@@ -68,8 +68,8 @@ test('runs npx-cli.js with node instead of npx.cmd on Windows', () => {
 
 test('does not resolve the node sibling npx-cli.js against the CWD', () => {
   const args = ['-y', 'skills@1.5.22', 'add', 'owner/repo']
-  // npx.cmd 和 node.exe 均未找到且 execPath 非 node.exe 时，node 回退为裸
-  // 'node'：dirname 会得到 '.'，相对 CWD 的候选即使存在也必须被忽略。
+  // npx.cmd와 node.exe를 모두 찾지 못했고 execPath가 node.exe가 아닐 경우, node는 맨 마지막 'node' 로 회귀: dirname이
+  // '.' 을 반환하므로 상대 CWD의 후보라도 존재하더라도 무시됨.
   assert.deepEqual(skillsCliInvocation(args, {
     platform: 'win32',
     find: () => '',
@@ -77,7 +77,7 @@ test('does not resolve the node sibling npx-cli.js against the CWD', () => {
     execPath: 'C:\\app\\Qwen Audio.exe',
   }), { command: 'npx', args })
 
-  // execPath 是 node.exe 时回退锚点仍可用：旁路候选按绝对路径解析。
+  // execPath가 node.exe 일 때에도 회귀 포인트는 유효함: 후보 경로는 절대 경로로 해석됨.
   const sibling = 'C:\\nodejs\\node_modules\\npm\\bin\\npx-cli.js'
   assert.deepEqual(skillsCliInvocation(args, {
     platform: 'win32',
@@ -171,7 +171,7 @@ test('runs the pinned skills.sh package through npx argv', () => {
   assert.deepEqual(target.calls, [['-y', skillsCliPackage(), 'list', '-g']])
   assert.equal(result.stdout, 'ok\n')
 
-  // 版本可用环境变量覆盖（对齐 *_PACKAGE 惯例）。
+  // 기존 *_PACKAGE 관례대로 환경 변수로 버전을 재정의할 수 있다.
   assert.equal(
     skillsCliPackage({ QWEN_AUDIO_AGENT_SKILLS_CLI_PACKAGE: 'skills@9.9.9' }),
     'skills@9.9.9',
@@ -195,7 +195,7 @@ test('surfaces skills.sh failures with stderr detail', () => {
 test('starts npx on Windows without a shell', {
   skip: process.platform !== 'win32',
 }, () => {
-  // 离线模式下请求不存在的包：npx 能启动时会以 ENOTCACHED 失败，不访问网络。
+  // 오프라인에서 없는 패키지를 요청한다. npx를 실행할 수 있으면 네트워크에 접근하지 않고 ENOTCACHED로 실패한다.
   const previous = process.env.npm_config_offline
   process.env.npm_config_offline = 'true'
   try {
@@ -224,25 +224,25 @@ test('installs to every backend installer agent explicitly', () => {
   const args = target.calls[0]
   assert.equal(args[2], 'add')
   assert.equal(args[3], 'alirezarezvani/claude-skills')
-  // 技能多选。
+  // 스킬 다중 선택 지원.
   assert.deepEqual(
     args.filter((value, index) => args[index - 1] === '--skill'),
     ['skill-security-auditor', 'playwright-pro'],
   )
-  // 全局安装、拷贝模式（规避 symlink 兼容性问题）、非交互。
+  // 전역 설치 및 복사 모드 (symlink 호환성 문제 회피), 비대화형 실행.
   for (const flag of ['-g', '--copy', '-y']) {
     assert.ok(args.includes(flag), `missing ${flag}`)
   }
-  // 缺省回退 catalog installer 全名单。
+  // 기본값으로 catalog installer 전체 목록을 사용함.
   const agents = args.filter((value, index) => args[index - 1] === '-a')
   assert.deepEqual(agents.sort(), [...skillsInstallerAgents()].sort())
   assert.ok(agents.includes('hermes-agent'))
   assert.ok(agents.includes('openclaw'))
   assert.ok(agents.includes('pi'))
-  // deepseek 暂无 skills.sh 安装器（经 ~/.agents/skills 被动受益）。
+  // deepseek 에는 skills.sh 설치기가 없지만 ~/.agents/skills를 통해 간접적으로 혜택을 받음.
   assert.equal(agents.length, 10)
 
-  // 传入 agents 时只装给指定后台（“本机存在 ∪ 当前”名单）。
+  // agents를 전달할 때는 지정된 백엔드만 설치 (‘로컬에 있는 것 ∪ 현재 백엔드’ 목록).
   const narrowed = fakeSpawn({ stdout: 'installed\n' })
   addSkills('owner/repo', {
     skills: ['review'],
@@ -297,7 +297,7 @@ test('every backend definition declares its skills contract', () => {
   for (const definition of backendDefinitions()) {
     assert.doesNotThrow(() => validateBackendSkillsSpec(definition))
   }
-  // acp 是通用接入方式无技能约定；deepseek 暂无 skills.sh 安装器。
+  // acp은 일반적인 접근 방식으로 스킬 정의가 없으며, deepseek는 skills.sh 설치기가 아직 없음.
   assert.equal(backendSkillsSpec('acp'), null)
   assert.deepEqual(backendSkillsSpec('deepseek'), { installer: null })
   assert.deepEqual(backendSkillsSpec('claude'), { installer: 'claude-code' })
@@ -353,7 +353,7 @@ test('backfills missing skills for the active backend synchronously', () => {
     'pdf-tools': { source: 'owner/repo' },
     remote: { sourceUrl: 'https://github.com/o/r.git' },
   })
-  // 当前后台（qwen → ~/.qwen/skills）已有 review，缺另外两个。
+  // 현재 백엔드 (qwen → ~/.qwen/skills) 에는 review가 이미 존재하고 나머지 두 개는 누락됨.
   placeSkill(homeDirectory, '.qwen/skills', 'review')
 
   const target = fakeSpawn({ stdout: 'ok\n' })
@@ -365,7 +365,7 @@ test('backfills missing skills for the active backend synchronously', () => {
   assert.equal(result.refreshed, true)
   assert.equal(result.installer, 'qwen-code')
   assert.deepEqual(result.installed.sort(), ['pdf-tools', 'remote'])
-  // 按来源分组：两个来源各一条命令，均只面向当前后台。
+  // Source별 그룹화: 각 소스마다 한 명령어씩, 모두 현재 백엔드만 대상으로 함.
   assert.equal(target.calls.length, 2)
   for (const args of target.calls) {
     assert.deepEqual(
@@ -389,7 +389,7 @@ test('isolates per-source backfill failures with cleanup guidance', () => {
   const calls = []
   const spawn = args => {
     calls.push(args)
-    // 旧源里的技能已被上游移除 → 该源失败；另一源正常。
+    // 상류에서 스킬을 제거한 기존 소스는 실패하고, 다른 소스는 정상 동작합니다.
     return args.includes('owner/stale-repo')
       ? { status: 1, stdout: '', stderr: 'No matching skills found' }
       : { status: 0, stdout: 'ok\n', stderr: '' }
@@ -405,7 +405,7 @@ test('isolates per-source backfill failures with cleanup guidance', () => {
 
 test('skips backfill when nothing is missing or unsupported', () => {
   const target = fakeSpawn()
-  // 无安装器（deepseek/纯前台）。
+  // 설치기가 없는 경우(deepseek/순수 프론트엔드).
   assert.equal(
     ensureBackendSkills({ protocol: 'deepseek', spawn: target.spawn }).reason,
     'no-installer',
@@ -414,7 +414,7 @@ test('skips backfill when nothing is missing or unsupported', () => {
     ensureBackendSkills({ protocol: '', spawn: target.spawn }).reason,
     'no-installer',
   )
-  // lock 为空。
+  // lock이 비어 있습니다.
   const empty = lockFixture(null)
   assert.equal(
     ensureBackendSkills({
@@ -424,7 +424,7 @@ test('skips backfill when nothing is missing or unsupported', () => {
     }).reason,
     'up-to-date',
   )
-  // 技能齐全。
+  // 스킬이 모두 갖춰졌습니다.
   const ready = lockFixture({ review: { source: 'owner/repo' } })
   placeSkill(ready, '.claude/skills', 'review')
   assert.equal(
@@ -450,7 +450,7 @@ test('uses Pi\'s global skill directory for backfill checks', () => {
 })
 
 test('builds the present-backend installer list with fallback', () => {
-  // 检测到的后台 ∪ 当前后台，去重且排除无安装器后台。
+  // 검출된 백엔드 ∪ 현재 백엔드는 중복 제거하고 설치기 없는 백엔드를 제외합니다.
   assert.deepEqual(
     presentInstallerAgents({
       readyBackends: ['claude', 'opencode', 'deepseek', 'acp'],
@@ -458,12 +458,12 @@ test('builds the present-backend installer list with fallback', () => {
     }).sort(),
     ['claude-code', 'opencode'],
   )
-  // 当前后台未装 CLI 也必须在名单（openclaw npx 托管场景）。
+  // 현재 백엔드에도 CLI가 설치되지 않았더라도 목록에 포함됩니다(openclaw npx 관리 시나리오).
   assert.deepEqual(
     presentInstallerAgents({ readyBackends: [], currentProtocol: 'openclaw' }),
     ['openclaw'],
   )
-  // 一个都没有时回退全名单。
+  // 하나도 없으면 전체 목록으로 돌아간다.
   assert.deepEqual(
     presentInstallerAgents({ readyBackends: [], currentProtocol: '' }).sort(),
     [...skillsInstallerAgents()].sort(),

@@ -14,7 +14,7 @@ export default function PermissionActions({ authorization, onRespond }) {
         type="button"
         className={`permission-${value}`}
         title={t(title)}
-        aria-label={`${t(label)}：${t(title)}`}
+        aria-label={t('{label}：{hint}', { label: t(label), hint: t(title) })}
         disabled={authorization.submitting}
         onClick={() => onRespond(value)}
       >{t(label)}</button>)}

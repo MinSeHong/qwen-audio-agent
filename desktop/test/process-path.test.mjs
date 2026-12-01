@@ -105,7 +105,7 @@ test('falls back to well-known directories without a login shell', () => {
   ])
 })
 
-// 当注册表和 where 都失败时，回退到预设目录
+// 레지스트리와 where에서 찾지 못하면 기본 경로를 사용한다.
 test('expands Windows PATH with preset directories when where fails', () => {
   const env = {
     PATH: 'C:\\Windows;C:\\Tools',
@@ -230,7 +230,7 @@ test('lists Windows paths with win32 semantics on any host', () => {
   )
 })
 
-// where 找到 node 和 npm 时，优先使用 where 结果而非预设目录
+// where가 node와 npm을 찾으면 기본 경로보다 그 결과를 우선한다.
 test('Windows PATH uses where result when registry and where succeed', () => {
   const env = {
     PATH: 'C:\\Windows',
@@ -238,7 +238,7 @@ test('Windows PATH uses where result when registry and where succeed', () => {
   }
   const spawnImpl = (cmd, args) => {
     if (cmd === 'reg') {
-      // 模拟注册表中有 Scoop 安装的路径
+      // 레지스트리에 Scoop 설치 경로가 있는 상황을 재현한다.
       if (String(args).includes('HKLM')) {
         return { status: 0, stdout: '    Path    REG_EXPAND_SZ    %SystemRoot%\\system32;%SystemRoot%' }
       }
@@ -264,7 +264,7 @@ test('Windows PATH uses where result when registry and where succeed', () => {
   )
 })
 
-// where 找到 node 但 npm 和 node 不同目录时，两个目录都加入
+// where가 찾은 node와 npm이 서로 다른 폴더에 있으면 둘 다 추가한다.
 test('Windows PATH adds both node and npm dirs when they differ', () => {
   const env = { PATH: 'C:\\Windows' }
   const spawnImpl = (cmd, args) => {
@@ -273,7 +273,7 @@ test('Windows PATH adds both node and npm dirs when they differ', () => {
       return { status: 0, stdout: 'D:\\tools\\node\\node.exe' }
     }
     if (cmd === 'cmd.exe' && Array.isArray(args) && args[2] === 'npm') {
-      // npm 可能装在全局 npm 目录
+      // npm은 전역 npm 폴더에 설치돼 있을 수 있다.
       return { status: 0, stdout: 'C:\\Users\\x\\AppData\\Roaming\\npm\\npm.cmd' }
     }
     return { status: 1, stdout: '' }

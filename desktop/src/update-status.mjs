@@ -1,6 +1,7 @@
-// 桌面版自动更新的状态模型与展示文案。
-// 纯逻辑模块：主进程接线（updater.mjs）、设置页渲染（settings.js）
-// 与 Node 测试三方共用，不引入 electron 或 node 内置模块。
+// 데스크톱 자동 업데이트의 상태와 표시 문구를 관리한다.
+// 주 프로세스(updater.mjs), 설정 화면(settings.js), Node 테스트에서 함께 사용하며 Electron이나 Node 내장 모듈을 불러오지 않는다.
+
+import { desktopTranslator } from './i18n.mjs'
 
 export function initialUpdateState(currentVersion) {
   return {
@@ -27,21 +28,21 @@ export function friendlyUpdateError(error) {
   return firstLine.slice(0, 120) || '检查更新失败'
 }
 
-export function updaterStatusText(status) {
+export function updaterStatusText(status, t = desktopTranslator('zh-CN')) {
   const version = status?.currentVersion || ''
   switch (status?.phase) {
     case 'checking':
-      return `${version} · 正在检查更新…`
+      return `${version} · ${t('正在检查更新…')}`
     case 'downloading': {
       const percent = status.percent > 0 ? ` ${status.percent}%` : ''
-      return `发现新版本 ${status.updateVersion}，正在下载${percent}…`
+      return t('发现新版本 {version}，正在下载{percent}…', { version: status.updateVersion, percent })
     }
     case 'downloaded':
-      return `新版本 ${status.updateVersion} 已就绪`
+      return t('新版本 {version} 已就绪', { version: status.updateVersion })
     case 'current':
-      return `${version} · 已是最新版本`
+      return `${version} · ${t('已是最新版本')}`
     case 'error':
-      return `${version} · ${status.message || '检查更新失败'}`
+      return `${version} · ${t(status.message || '检查更新失败')}`
     default:
       return version
   }

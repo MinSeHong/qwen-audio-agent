@@ -2,12 +2,9 @@ import electronUpdater from 'electron-updater'
 
 import { friendlyUpdateError, initialUpdateState } from './update-status.mjs'
 
-// 包装 electron-updater：事件归约为统一状态推送给设置页。
-// enabled=false（如开发环境）时检查直接失败并给出提示，
-// 避免 dev 环境缺少 app-update.yml 时抛出原始异常。
-// electron-updater 的 autoUpdater 是惰性 getter，访问即实例化并依赖
-// Electron 运行时，因此只能在 createDesktopUpdater 调用时取默认实现，
-// 不能在模块顶层解构（Node 测试环境无 Electron）。
+// electron-updater의 이벤트를 설정 창에 전달할 상태로 변환한다.
+// 개발 환경처럼 enabled가 false면 app-update.yml 대신 업데이트를 사용할 수 없다는 메시지를 표시한다.
+// autoUpdater는 처음 접근할 때 Electron 인스턴스를 만드는 getter이므로 Node 테스트에서도 모듈을 불러올 수 있도록 createDesktopUpdater 안에서 기본 구현을 가져온다.
 export function createDesktopUpdater({
   currentVersion,
   enabled = true,

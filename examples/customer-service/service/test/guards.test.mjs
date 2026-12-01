@@ -43,16 +43,15 @@ test('超出窗口落到 expired 行，带出理由', () => {
 })
 
 test('未覆盖的类别落到兜底行，而不是返回空', () => {
-  // 【这条是「不许编造」的机制形态】家具类在 policy 里没写时限，
-  // 表里也就没有它 —— 兜底行把它导向 policy_gap，而不是猜一个天数。
+  // 가구 항목은 정책에서 시간 제한이 명시되지 않았으므로, 테이블에도 해당 필드가 존재하지 않습니다. 이를 해결하기 위해 기본값 행을 `policy_gap`로 포팅하여
+  // 임의의 일수 값을 추측하는 방식 대신 처리합니다.
   const out = evaluate(WINDOW_TABLE, { category: 'furniture', daysSinceDelivery: 3 })
   assert.equal(out.outcome, 'policy_gap')
   assert.equal(out.viaCatchAll, true)
 })
 
 test('缺兜底行的表在校验时就被拒绝', () => {
-  // 装载时报错而不是运行时返回 undefined：调用方多半会把 undefined
-  // 当成「没限制」放行，那正好是最危险的默认。
+  // 규칙을 로드할 때 오류를 낸다. 실행 중 undefined를 반환하면 호출자가 이를 제한 없음으로 해석해 허용할 수 있다.
   assert.throws(() => validateTable({
     hitPolicy: HIT_POLICY.FIRST,
     rules: [{ when: { category: 'digital' }, then: 'allow' }],
@@ -81,7 +80,7 @@ test('unique 策略下规则重叠会报错，而不是随便挑一条', () => {
       { when: {}, then: 'policy_gap' },
     ],
   }
-  // 「退货窗口既是 allow 又是 expired」这种冲突必须暴露出来
+  // 같은 반품 기한에 allow와 expired가 모두 일치하는 충돌을 드러내야 한다.
   assert.throws(
     () => evaluate(table, { category: 'digital', daysSinceDelivery: 3 }, 'overlap'),
     /declared unique but rules 1, 2 all match/,
@@ -120,7 +119,7 @@ test('collect 策略不要求兜底行', () => {
   }, 'collect_ok'), true)
 })
 
-// —— 条件表达式 ——
+// 조건식.
 
 test('六种比较运算符都能用', () => {
   const cases = [
@@ -140,8 +139,7 @@ test('六种比较运算符都能用', () => {
 })
 
 test('DMN 区间记法的开闭边界要精确', () => {
-  // 「7 天内」和「超过 7 天」差一天就是两种业务结果，
-  // 所以开闭不能一律当闭区间处理。
+  // "7일 이내"와 "7 일을 초과하는 경우"는 하루 차이가 두 가지 다른 비즈니스 결과를 낳으므로, 모든 구간을 닫힌 구간으로 처리할 수 없습니다.
   const table = {
     rules: [{ when: { n: '[1..7]' }, then: 'closed' }, { when: {}, then: 'out' }],
   }
@@ -167,7 +165,7 @@ test('通配的三种写法都认', () => {
 })
 
 test('数字与数字串视为相等', () => {
-  // 管理员在 JSON 里可能写 30 也可能写 "30"
+  // 관리자가 JSON에서 30 이나 "30" 을 작성할 수 있습니다.
   const table = { rules: [{ when: { n: '30' }, then: 'hit' }, { when: {}, then: 'miss' }] }
   assert.equal(evaluate(table, { n: 30 }).outcome, 'hit')
   assert.equal(evaluate(table, { n: '30' }).outcome, 'hit')
@@ -178,7 +176,7 @@ test('输入字段缺失时具体条件不命中，落到兜底', () => {
   assert.equal(out.outcome, 'policy_gap')
 })
 
-// —— guards.json 装载与求值 ——
+// guards.json 파일에서 로드하고 평가합니다.
 
 test('零售 guards.json 能装载，每张表都通过校验', () => {
   const guards = loadGuards('retail')
@@ -237,8 +235,7 @@ test('preconditions 满足时放行', () => {
 })
 
 test('没在 preconditions 里声明的工具缺省放行', () => {
-  // 【这条是配置化能成立的关键】漏声明退化成「少一道保护」，
-  // 而不是「这个工具不能用」。当初反对硬编码状态机的理由就是后者。
+  // 규칙을 빠뜨렸을 때 해당 보호 하나만 줄어들고 도구는 계속 쓸 수 있어야 한다. 규칙 누락 시 도구 자체를 못 쓰는 문제가 상태 머신을 하드코딩하지 않은 이유다.
   const guards = loadGuards('retail')
   const check = checkPreconditions(guards, 'check_variant', { identity: { verified: false } })
   assert.equal(check.ok, true)
@@ -276,7 +273,7 @@ test('退款权限表按金额分流', () => {
   const guards = loadGuards('retail')
   assert.equal(decide(guards, 'refund_authority', { amount: 899 }).outcome, 'allow')
   assert.equal(decide(guards, 'refund_authority', { amount: 2899 }).outcome, 'escalate')
-  // 边界：正好 2000 不该超限
+  // 경계값 검사. 정확히 2000이면 한도 초과가 아니다.
   assert.equal(decide(guards, 'refund_authority', { amount: 2000 }).outcome, 'allow')
 })
 

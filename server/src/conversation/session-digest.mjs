@@ -1,22 +1,19 @@
-// 会话摘要 —— 「你记得前几天我们聊的 xxx 吗」的唯一数据来源。
+// 대화 요약 — '당신은 며칠 전 우리가 논의한 xxx를 기억하시나요?'라는 질문의 유일한 데이터 출처입니다.
 //
-// 现状是这个问题一个字都答不上：ConversationSync 纯内存、会话结束即失，
-// ConversationSync 的本场镜像在会话结束时就丢掉了。这里补上那一层。
+// 현재 상태는 이 문제를 한 글자도 설명할 수 없다: ConversationSync는 순수 메모리 기반이며, 세션이 종료되면 사라지고,
+// ConversationSync의 본장 미러가 세션 종료 시 손실된다. 여기 그 계층을 추가한다.
 //
-// ★ 只存档 1，不存档 2。
-// 每场只留 topics + 一句 gist（硬上限 MAX_GIST_CHARS），刻意不存完整摘要。
-// 会话关闭后的摘要同样遵循这条纪律：留下完整摘要等于
-// 「悄悄开启每场会话长期留存」，那需要用户显式同意。所以本模块绝不接受
-// 完整摘要作为 gist —— 那种文本长度不受这里控制。
+// ★ 1 번만 저장하고 2 번은 저장하지 않음. 각 회차마다 topics + 한 줄 요약 (최대 MAX_GIST_CHARS)만 남기고, 전체 요약은 의도적으로
+// 저장하지 않음. 세션 종료 후에도 이 원칙을 따름: 전체 요약을 저장하는 것은 '각 회차의 영구 보관'과 같으므로 사용자의 명시적 동의가 필요함. 따라서 본
+// 모듈에서는 전체 요약을 gist로 받아들이지 않음 — 그 텍스트 길이는 여기서 제어되지 않기 때문.
 //
-// ★ 不注入 instructions，只通过工具按需查。
-// 这类数据每场会话都不一样，注进 instructions 等于让 prompt 前缀每场都变，
-// 前缀缓存会大面积失效 —— 而前缀稳定性优先于注入量。USER.md / MEMORY.md
-// 能静态注入是因为它们相对稳定，会话摘要不是。
+// ★ 인스트럭션을 주입하지 않고, 필요에 따라 도구로 조회합니다. 이 데이터는 각 세션마다 다르므로, 인스트럭션에 주입하면 프롬프트 접두어가 매번 변하게 되어 접두어
+// 캐싱이 대면적으로 무효화됩니다 — 접두어의 안정성이 주입량보다 우선시됩니다. USER.md / MEMORY.md는 상대적으로 안정적이기 때문에 정적 주입이
+// 가능하지만, 세션 요약은 그렇지 않습니다.
 //
-// 检索刻意做得很浅：去标点后子串匹配，没有分词、没有 BM25、没有向量。
-// 前端该记的会话量天然有界（每 owner 上限 MAX_SESSIONS_PER_OWNER），
-// 记忆量 ÷ 可返回条数 ≈ 1，不需要排序召回。要更深的检索就该丢给后端 Agent。
+// 검색을 의도적으로 얕게 구현함: 구두점 제거 후 서브스트링 매칭만 수행. 분사, BM25, 벡터는 모두 생략. 프론트엔드에서 기록해야 할 세션 양은 본질적으로
+// 상한이 존재함(각 owner 당 MAX_SESSIONS_PER_OWNER). 기억량 ÷ 반환 가능 개수 ≈ 1 이므로 정렬 기반 재현은 불필요함. 더 깊은 검색이
+// 필요하면 백엔드 Agent에 위임한다.
 
 import { containsSensitiveContent } from '../core/sensitive-content.mjs'
 import { JsonSnapshotStore } from '../core/json-snapshot-store.mjs'
@@ -39,13 +36,13 @@ function text(value, maxChars) {
     .join('')
 }
 
-// 匹配前把标点和空白去掉：ASR 转写的标点很随意，用户说「LOCOMO」而记录里
-// 是「LOCOMO、压缩评测」，带标点做子串匹配会漏。
+// 문자열 매칭 전에 문자와 공백 제거: ASR 전사된 표점은 임의적이므로, 사용자가 'LOCOMO'라고 말한데 기록에는 'LOCOMO、압축평가'로 되어 있어 문맥에
+// 따라 표점이 달라집니다. 이를 그대로 포함하여 부분 문자열로 매칭하면 누수가 발생할 수 있습니다.
 function bare(value) {
   return String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
-// 取用户本地时区下的日历日：用服务器时区算「今天/昨天」跨时区就错一天。
+// 사용자 로컬 시간대의 캘린더 날짜를 가져옵니다: 서버 시간대로 '오늘/어제'를 계산하면 시차로 하루가 틀립니다.
 function calendarParts(timestamp, timeZone) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
@@ -60,8 +57,8 @@ function calendarParts(timestamp, timeZone) {
   }
 }
 
-// 相对表述给模型念，绝对日期留着回答「具体哪天」。相对表述是主的：
-// 绝对日期会逼模型自己算相对关系，语音场景里这一步很容易算错。
+// 상대적 표현은 모델에게 읽게 하고, 절대 날짜는 '구체적인 날'에 대해 답변하도록 남겨둡니다. 상대적 표현이 주가 되어야 합니다: 절대 날짜를 사용하면 모델 스스로
+// 상대 관계를 계산하게 되는데, 음성 상황에서는 이 단계에서 오류가 발생하기 쉽습니다.
 export function describeWhen(at, { now = Date.now(), timeZone = 'UTC' } = {}) {
   let current
   let past
@@ -83,10 +80,8 @@ export function describeWhen(at, { now = Date.now(), timeZone = 'UTC' } = {}) {
   return { when, date: past.date, days_ago: Math.max(days, 0) }
 }
 
-// 本场派出去的活。刻意只存 id 与 objective，【绝不存 status】——
-// 摘要是冻结的事实，任务状态是活的：今天记「进行中」，过几天任务早完成了，
-// 存下来的那个值就是错的，而且不报错。状态一律在检索时从任务台账实时读；
-// 台账过期（终态 30 天）后就只答「派过这件活」，自然降级。
+// 이 세션에서 위임한 작업의 id와 objective만 저장한다. 요약은 생성 시점의 기록이지만 작업 상태는 바뀌므로 status를 저장하면 완료된 작업도 계속 진행
+// 중으로 보일 수 있다. 조회 시 작업 대장에서 최신 상태를 읽고, 완료 후 30일이 지나 대장에서 만료되면 위임했다는 사실만 답한다.
 export function normaliseWork(work) {
   if (!Array.isArray(work)) return []
   const items = []
@@ -144,7 +139,7 @@ export class SessionDigestPool {
 
   load() {
     if (this.loaded) {
-      // 别的 Gateway 进程可能也在写同一份文件。
+      // 다른 게이트웨이 프로세스도 같은 파일을 쓰게 될 수 있습니다.
       if (!this.store?.hasChanged()) return
     }
     this.loaded = true
@@ -160,10 +155,9 @@ export class SessionDigestPool {
     }
   }
 
-  // 逐条校验而不是整份信任：手改过或跨版本残留的条目应当被丢弃，而不是带着
-  // 半截字段流进工具返回值。
-  // work 缺失时给空数组而不是判为无效 —— 它是后加的字段，早先写下的摘要没有它，
-  // 这种向后兼容的新增不该升 FILE_VERSION，否则会把已经攒下的摘要全部隔离掉。
+  // 각 항목을 개별적으로 검증하고 전체를 신뢰하지 않음: 수동으로 수정하거나 버전 간에 잔류한 항목은 버려져야 하며, 반쪽짜리 필드가 도구 반환값으로 흘러가게 해서는
+  // 안 됨. work가 없을 때는 유효하지 않은 것으로 판정하는 대신 빈 배열을 제공해야 함 — 이는 후방 호환성을 위해 추가된 필드이므로, 이전에 작성한 요약에는 이
+  // 필드가 없으므로 이를 FILE_VERSION을 상승시키면 이미 축적된 모든 요약을 격리하게 됨.
   sanitise(digest) {
     const session = text(digest?.session, 120)
     const at = Number(digest?.at)
@@ -192,8 +186,8 @@ export class SessionDigestPool {
     return this.store.save({ owners })
   }
 
-  // 记一场会话。同一 sessionId 重复记录时覆盖而不是追加 —— 一场会话只该有
-  // 一条摘要，重连产生的第二次调用不能把列表灌满。
+  // 세션 기록: 동일한 sessionId가 중복될 경우 추가가 아닌 덮어쓰기를 수행합니다. 한 세션에는 하나의 요약만 있어야 하므로, 재연결로 인한 두 번째 호출이
+  // 목록을 채우지 않도록 합니다.
   record({ ownerId, sessionId, topics, gist, turns, work } = {}) {
     this.load()
     const safeOwnerId = String(ownerId || '')
@@ -228,7 +222,7 @@ export class SessionDigestPool {
       else this.owners.delete(ownerId)
     }
     if (this.owners.size <= MAX_OWNERS) return
-    // 超过 owner 上限时丢掉最久没有新会话的那些。
+    // owner가 설정된 최대 수를 초과할 경우, 가장 오랫동안 새 세션이 없었던 항목들을 제거합니다.
     const ranked = [...this.owners.entries()]
       .sort((left, right) => (right[1][0]?.at || 0) - (left[1][0]?.at || 0))
     this.owners = new Map(ranked.slice(0, MAX_OWNERS))
@@ -240,10 +234,9 @@ export class SessionDigestPool {
     return digests.some(digest => digest.session === String(sessionId || ''))
   }
 
-  // keyword 为空时返回最近若干场；否则按 topics、gist 与派出去的活做子串匹配。
-  // 命中 topics 的排在前面 —— 用户说出口的那个词更可能是话题名。
-  // work 里的 objective 也要参与匹配：用户问「上次让你跑的压缩评测」，那个词
-  // 可能只出现在任务目标里，没被摘进 topics。
+  // keyword가 비어 있으면 최근 몇 개의 결과를 반환하고, 그렇지 않으면 topics, gist 및 위임된 작업을 부분 문자열로 매칭합니다. topics를 매치한
+  // 항목이 우선순위가 높습니다 — 사용자가 말한 단어가 더 가능성이 높은 주제 이름이기 때문입니다. work 내의 objective 또한 매칭에 참여해야 합니다:
+  // 사용자가 "지난번 실행해달라고 한 압축 평가"라고 묻는 경우, 해당 단어는 topic에 추출되지 않았을 수 있지만 작업 목표에는 포함되어 있을 수 있습니다.
   search({ ownerId, keyword = '', limit = DEFAULT_LIMIT } = {}) {
     this.load()
     this.prune()

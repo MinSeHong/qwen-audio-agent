@@ -1,6 +1,8 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
+import { mobileText as t } from './i18n.js'
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { configureGatewayTransport } from '../../web/src/gateway-transport.js'
+import { currentLanguage, syncDocumentLanguage } from '../../web/src/i18n.js'
 import '../../web/src/styles.css'
 import './mobile.css'
 import { mobileGatewayTransport, pairMobileGateway } from './mobile-profile.js'
@@ -15,7 +17,21 @@ import {
   scanGatewayPairingCode,
 } from './native-runtime.js'
 
+function subscribeLanguage(notify) {
+  function refresh() {
+    syncDocumentLanguage()
+    notify()
+  }
+  window.addEventListener('languagechange', refresh)
+  window.addEventListener('qwaudio:languagechange', notify)
+  return () => {
+    window.removeEventListener('languagechange', refresh)
+    window.removeEventListener('qwaudio:languagechange', notify)
+  }
+}
+
 function MobileApp() {
+  useSyncExternalStore(subscribeLanguage, currentLanguage)
   const [profile, setProfile] = useState(null)
   const [WebApp, setWebApp] = useState(null)
   const [pairingCode, setPairingCode] = useState('')
@@ -46,7 +62,7 @@ function MobileApp() {
       await activateProfile(next)
     } catch (error) {
       setStatus(
-        error.code === 'gateway_pairing_code_invalid'
+        ['gateway_pairing_code_invalid', 'gateway_direct_connection_invalid'].includes(error.code)
           ? '连接码无效，请在 Gateway 主机上重新生成'
           : error.code === 'gateway_pairing_code_expired'
             ? '连接码已过期，请在 Gateway 主机上重新生成'
@@ -90,7 +106,7 @@ function MobileApp() {
   }
 
   const disconnect = async () => {
-    if (!confirm('断开这台 Gateway？之后需要重新扫码配对。')) return
+    if (!confirm(t('断开这台 Gateway？之后需要重新扫码配对。'))) return
     await removeMobileGatewayProfile()
     configureGatewayTransport()
     setProfile(null)
@@ -100,32 +116,32 @@ function MobileApp() {
 
   if (profile && WebApp) return <div className="mobile-runtime">
     <button className="mobile-disconnect" type="button" onClick={disconnect}>
-      断开
+      {t('断开')}
     </button>
     <WebApp />
   </div>
 
   return <main className="mobile-onboarding">
     <div className="mobile-mark">Q</div>
-    <h1>连接你的 Agent</h1>
-    <p>Gateway 和后台 Agent 继续运行在你的电脑上，手机通过安全连接与它对话。</p>
+    <h1>{t('连接你的 Agent')}</h1>
+    <p>{t('Gateway 和后台 Agent 继续运行在你的电脑上，手机通过安全连接与它对话。')}</p>
     <button className="mobile-primary" type="button" disabled={busy} onClick={scan}>
-      {busy ? '正在连接…' : '扫描配对码'}
+      {busy ? t('正在连接…') : t('扫描配对码')}
     </button>
-    <div className="mobile-divider"><span>或</span></div>
+    <div className="mobile-divider"><span>{t('或')}</span></div>
     <label>
-      Gateway 连接码
+      {t('Gateway 连接码')}
       <textarea
         value={pairingCode}
         onChange={event => setPairingCode(event.target.value)}
-        placeholder="粘贴 Gateway 连接码"
+        placeholder={t('粘贴 Gateway 连接码')}
         spellCheck={false}
       />
     </label>
     <button type="button" disabled={busy || !pairingCode.trim()} onClick={() => pair(pairingCode)}>
-      连接
+      {t('连接')}
     </button>
-    <small role="status">{status}</small>
+    <small role="status">{t(status)}</small>
   </main>
 }
 

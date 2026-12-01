@@ -32,7 +32,7 @@ test('keeps the waking lifecycle distinct from an error', () => {
 })
 
 test('arbitrates visual states by layered priority', () => {
-  // 满载输入：每一层压过下一层。
+  // 모든 상태가 주어졌을 때도 우선순위가 높은 상태를 선택한다.
   const everything = {
     lifecycle: 'hidden',
     runtimeState: 'starting',
@@ -59,7 +59,7 @@ test('arbitrates visual states by layered priority', () => {
     }),
     'error',
   )
-  // 对话态优先于所有后台态。
+  // 대화 상태는 모든 백그라운드 상태보다 우선한다.
   for (const voiceState of ['listening', 'processing', 'speaking']) {
     assert.equal(resolveOrbVisualState({
       ...everything,
@@ -69,7 +69,7 @@ test('arbitrates visual states by layered priority', () => {
       voiceState,
     }), voiceState)
   }
-  // 后台态优先级：working > occupied > connecting > idle。
+  // 백그라운드 상태는 working, occupied, connecting, idle 순으로 우선한다.
   const background = {
     lifecycle: 'active',
     runtimeState: 'ready',
@@ -95,7 +95,7 @@ test('arbitrates visual states by layered priority', () => {
     ownershipBusy: false,
     connecting: false,
   }), 'idle')
-  // 无入参时待机；未知 Provider 状态不能泄漏给皮肤。
+  // 입력이 없거나 제공자의 상태를 알 수 없으면 스킨은 대기 상태를 표시한다.
   assert.equal(resolveOrbVisualState(), 'idle')
   assert.equal(resolveOrbVisualState({ voiceState: 'custom' }), 'idle')
 })

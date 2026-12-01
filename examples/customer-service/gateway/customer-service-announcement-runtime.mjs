@@ -1,7 +1,7 @@
-// 客服场景的结果播报适配器。
+// 고객 상담의 처리 결과를 음성 안내로 변환하는 어댑터.
 //
-// 执行回执是客服 Agent 的业务协议，不是 Gateway 的通用 Task 协议；因此在
-// 这里读取并投影，而不让通用 AnnouncementManager 认识客服 artifact/schema。
+// 실행 결과 확인서는 고객 상담 에이전트의 업무 프로토콜에 속한다. 여기서 읽고 안내 문구로 변환해 범용 게이트웨이의 Task 프로토콜이나
+// AnnouncementManager에 상담용 artifact/schema 의존성이 생기지 않게 한다.
 import {
   AnnouncementManager,
 } from '../../../server/src/voice/announcement/announcement-manager.mjs'
@@ -47,7 +47,7 @@ function projectTask(task, field) {
   if (!mustUseReceiptOnly(receipt)) return task
   return {
     ...task,
-    // 后台模型生成的 result/error 与原始 objective 都不再作为客户事实。
+    // 백엔드 모델이 생성한 `result`/`error`와 원래의 `objective` 모두 이제 고객 사실로 간주되지 않습니다.
     objective: '',
     [field]: receiptPresentation(receipt),
   }

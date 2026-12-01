@@ -19,9 +19,8 @@ export function loginShellPath({
 } = {}) {
   if (!shell) return ''
   try {
-    // -l 读取 login 配置（如 homebrew），-i 读取 interactive 配置
-    // （nvm 等版本管理器通常在这里初始化）。用标记提取以容忍 shell
-    // 启动脚本里的其他输出。
+    // -l은 로그인 셸 설정(예: homebrew)을, -i는 대화형 셸 설정(보통 nvm 같은 버전 관리자를 초기화하는 곳)을 읽는다. 셸 초기화 스크립트의 다른
+    // 출력과 구분하도록 표시한 구간만 추출한다.
     const result = spawnImpl(
       shell,
       ['-l', '-i', '-c', `echo "${PATH_MARK}<<<$PATH>>>"`],
@@ -53,7 +52,7 @@ export function readPathCache(file) {
     const data = JSON.parse(readFileSync(file, 'utf8'))
     if (typeof data?.path === 'string' && data.path) return data.path
   } catch {
-    // 缓存损坏时按无缓存处理，下次启动会重建。
+    // 손상된 캐시는 없는 것으로 취급하고 다음 시작에 다시 만든다.
   }
   return ''
 }
@@ -63,7 +62,7 @@ function writePathCache(file, pathValue) {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, JSON.stringify({ path: pathValue }), 'utf8')
   } catch {
-    // 缓存写失败只影响下次启动速度，不影响本次 PATH 扩充。
+    // 캐시 쓰기 실패는 다음 시작 속도에만 영향을 준다. 이번 실행에서 PATH를 확장하는 동작은 계속한다.
   }
 }
 
@@ -120,12 +119,12 @@ export function windowsPathDirectories(env = process.env) {
   ).values()]
 }
 
-// 扫描常见版本管理器的子目录，发现实际安装的 node.exe 路径。
-// 用于 where 命令找不到 node/npm 时的兜底（如 fnm/Volta 不修改系统 PATH）。
+// 일반적인 버전 관리자의 하위 디렉터리에서 실제 node.exe를 찾는다. fnm이나 Volta가 시스템 PATH를 수정하지 않아 where로 node 또는 npm을
+// 찾지 못할 때 사용한다.
 function discoverNodeInstallations(env, existsImpl) {
   const found = []
 
-  // fnm：扫描 %APPDATA%\fnm\node-versions 下的各个版本
+  // fnm은 %APPDATA%\fnm\node-versions 아래의 버전별 디렉터리를 검사한다.
   if (env.APPDATA) {
     const fnmVersions = win32.join(env.APPDATA, 'fnm', 'node-versions')
     if (existsImpl(fnmVersions)) {
@@ -138,12 +137,12 @@ function discoverNodeInstallations(env, existsImpl) {
           }
         }
       } catch {
-        // 目录读取失败，跳过
+        // 읽을 수 없는 디렉터리는 건너뛴다.
       }
     }
   }
 
-  // Volta：扫描 %LOCALAPPDATA%\Volta\tools\image\node 下的各个版本
+  // Volta는 %LOCALAPPDATA%\Volta\tools\image\node 아래의 버전별 디렉터리를 검사한다.
   if (env.LOCALAPPDATA) {
     const voltaNode = win32.join(env.LOCALAPPDATA, 'Volta', 'tools', 'image', 'node')
     if (existsImpl(voltaNode)) {
@@ -156,7 +155,7 @@ function discoverNodeInstallations(env, existsImpl) {
           }
         }
       } catch {
-        // 目录读取失败，跳过
+        // 읽을 수 없는 디렉터리는 건너뛴다.
       }
     }
   }
@@ -164,8 +163,8 @@ function discoverNodeInstallations(env, existsImpl) {
   return [...new Set(found)]
 }
 
-// 从 Windows 注册表读取完整的系统 + 用户 PATH，弥补 Electron
-// 启动时继承不全的问题。返回已展开环境变量的目录列表。
+// Electron이 불완전한 PATH를 상속하는 경우를 위해 Windows 레지스트리에서 시스템 및 사용자 PATH를 모두 읽는다. 환경 변수를 확장한 디렉터리
+// 목록을 반환한다.
 function getWindowsRegistryPath(spawnImpl, env = process.env) {
   const paths = []
   const expand = value => value.replace(/%([^%]+)%/g, (_, name) => (
@@ -197,9 +196,8 @@ function getWindowsRegistryPath(spawnImpl, env = process.env) {
   return paths
 }
 
-// 在指定的 PATH 中搜索命令，返回第一个匹配的完整路径。
-// 使用 cmd.exe /c where 而非 shell: true，彻底规避 Node.js 22 的
-// DEP0190 警告（shell: true 时传参存在安全风险）。
+// 지정한 PATH에서 명령을 검색해 처음 일치한 전체 경로를 반환한다. shell: true 대신 cmd.exe /c where를 사용해 Node.js 22의
+// DEP0190 경고와 셸 인자 해석 문제를 피한다.
 function resolveWindowsCommand(command, pathDirs, spawnImpl) {
   const pathEnv = pathDirs.join(win32.delimiter)
   try {
@@ -219,12 +217,12 @@ function resolveWindowsCommand(command, pathDirs, spawnImpl) {
 }
 
 function applyWindowsPath(env, existsImpl, spawnImpl) {
-  // 1. 从注册表获取完整的系统 + 用户 PATH
+  // 1. 레지스트리에서 시스템 및 사용자의 전체 PATH를 읽는다.
   const registryPaths = getWindowsRegistryPath(spawnImpl, env)
 
-  // 2. 合并所有可能的路径：继承 PATH + 注册表 PATH + 预设目录
-  //    如果 PATH 条目本身是可执行文件路径（如 C:\tools\nodejs\npm.cmd），
-  //    提取其所在目录而非直接使用文件路径，否则 where/node 子进程无法搜到该目录。
+  // 2. 상속한 PATH, 레지스트리 PATH, 기본 디렉터리를 합친다.
+  //    PATH 항목 자체가 C:\tools\nodejs\npm.cmd 같은 실행 파일 경로라면,
+  //    파일 경로 대신 상위 디렉터리를 사용해야 where와 node 자식 프로세스가 그 디렉터리를 검색할 수 있다.
   const sourceDirs = (env.PATH || '').split(win32.delimiter).map(entry => {
     const trimmed = entry.trim()
     if (!trimmed) return ''
@@ -241,11 +239,11 @@ function applyWindowsPath(env, existsImpl, spawnImpl) {
   ]
   const unique = [...new Set(merged)]
 
-  // 3. 用 where 精确找到 node 和 npm
+  // 3. where로 node와 npm의 실제 위치를 찾는다.
   const nodeExe = resolveWindowsCommand('node', unique, spawnImpl)
   const npmExe = resolveWindowsCommand('npm', unique, spawnImpl)
 
-  // 4. 提取目录
+  // 4. 실행 파일이 있는 디렉터리를 추출한다.
   const extra = []
   if (nodeExe) {
     const dir = win32.dirname(nodeExe)
@@ -260,7 +258,7 @@ function applyWindowsPath(env, existsImpl, spawnImpl) {
     }
   }
 
-  // 5. where 失败时：先扫描版本管理器目录，再回退到预设目录
+  // 5. where가 실패하면 버전 관리자 디렉터리를 먼저 검사하고 기본 디렉터리를 찾는다.
   let effective = ''
   if (extra.length > 0) {
     effective = extra.join(win32.delimiter)
@@ -277,8 +275,7 @@ function applyWindowsPath(env, existsImpl, spawnImpl) {
   })
 }
 
-// 有缓存时后台异步重跑登录 shell 更新缓存，供下次启动使用；
-// 失败静默——缓存只是提速手段。
+// 캐시가 있으면 로그인 셸을 백그라운드에서 다시 실행해 다음 시작에 사용할 값을 저장한다. 캐시는 속도를 위한 수단이므로 갱신 오류는 무시한다.
 function refreshPathCacheAsync({ shell, cacheFile, spawnImpl = spawn }) {
   if (!shell || !cacheFile) return
   try {
@@ -303,9 +300,8 @@ function refreshPathCacheAsync({ shell, cacheFile, spawnImpl = spawn }) {
   }
 }
 
-// 启动路径：优先读磁盘缓存（毫秒级），同时后台异步刷新缓存；
-// 仅首次无缓存时同步执行登录 shell（一次性成本）。
-// 登录 shell 全失败时回退到常见安装目录。
+// 시작 시 디스크 캐시를 먼저 읽고 백그라운드에서 갱신한다. 첫 실행처럼 캐시가 없을 때만 로그인 셸을 동기적으로 실행한다. 모든 로그인 셸이 실패하면 일반적인 설치
+// 디렉터리를 탐색한다.
 export function expandProcessPath({
   env = process.env,
   platform = process.platform,
@@ -330,8 +326,7 @@ export function expandProcessPath({
   return expanded
 }
 
-// 主动刷新路径（设置页"刷新"检测前调用）：同步重读登录 shell，
-// 保证刚安装的命令立即可见；失败时沿用缓存，永不回退。
+// 설정 창에서 새로 고침을 누르면 탐지 전에 로그인 셸을 동기적으로 다시 읽어 새 명령을 바로 반영한다. 실패하면 기존 캐시를 유지한다.
 export function refreshProcessPath({
   env = process.env,
   platform = process.platform,

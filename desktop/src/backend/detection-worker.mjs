@@ -6,7 +6,8 @@ import { refreshProcessPath } from '../process-path.mjs'
 
 function compactComponent(component) {
   if (!component || typeof component !== 'object') return undefined
-  // 组件级就绪状态供一键安装判断“只补缺失组件”（如仅缺 ACP 适配器）。
+  // 자동 설치에서는 구성 요소별 준비 상태를 보고 누락된 항목만 설치한다.
+  // 예를 들어 ACP 어댑터만 추가할 수 있다.
   return {
     ready: component.ready === true,
     installed: component.installed === true,

@@ -43,8 +43,7 @@ export function desktopTasksActive(tasks = []) {
   ))
 }
 
-// 动画只呈现实际执行中的后台工作。等待授权仍属于 active，用于阻止
-// 自动休眠，但它是一次前后台交互，不是 working 动画状态。
+// 실행 중인 백그라운드 작업만 애니메이션으로 표시한다. 권한 대기 중에는 자동 절전을 막되 작업 애니메이션은 재생하지 않는다.
 export function desktopTasksWorking(tasks = []) {
   return tasks.some(task => (
     ACTIVE_TASK_PHASES.has(task.phase)
@@ -109,9 +108,7 @@ export function desktopHideDeadline({
 
 // Client state is a provider- and Gateway-level capability. This adapter owns
 // only its desktop presentation: the generic "sleeping" state hides the orb.
-// 刚被用户显式唤醒的宽限期内忽略 sleeping 广播：Gateway 的休眠计时器
-// 可能恰好在唤醒瞬间到期，迟到的过期指令不应把悬浮球藏回去
-// （随后的 voice.wake 会重新唤醒 Gateway）。
+// 명시적으로 깨운 직후에는 뒤늦게 도착한 sleeping 알림을 무시한다. 게이트웨이의 절전 타이머가 동시에 만료될 수 있으며 이후 voice.wake가 게이트웨이를 깨운다.
 export const DESKTOP_WAKE_GRACE_MS = 5000
 
 // Automatic hiding is entirely client policy. Information publication must

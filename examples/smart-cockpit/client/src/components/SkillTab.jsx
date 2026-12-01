@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useEffect, useState } from 'react'
 import navigatorImage from '../assets/skills/navigator.png'
 import musicMasterImage from '../assets/skills/music-master.png'
@@ -5,10 +6,10 @@ import vehicleControlImage from '../assets/skills/vehicle-control.png'
 import flashBuyImage from '../assets/taobao_flashbuy.png'
 
 const BUILTIN_SKILLS = [
-  { id: 'route', title: '领航员', desc: '智能规划路线，支持有序途经点。', image: navigatorImage },
-  { id: 'rest', title: '音乐大师', desc: '搜索、播放与控制座舱音乐。', image: musicMasterImage },
-  { id: 'control', title: '车控大管家', desc: '查询并控制车辆座舱设备。', image: vehicleControlImage },
-  { id: 'flashbuy', title: '闪购达人', desc: '搜索、加购、预览并确认下单。', logo: flashBuyImage },
+  { id: 'route', title: ui('领航员'), desc: ui('智能规划路线，支持有序途经点。'), image: navigatorImage },
+  { id: 'rest', title: ui('音乐大师'), desc: ui('搜索、播放与控制座舱音乐。'), image: musicMasterImage },
+  { id: 'control', title: ui('车控大管家'), desc: ui('查询并控制车辆座舱设备。'), image: vehicleControlImage },
+  { id: 'flashbuy', title: ui('闪购达人'), desc: ui('搜索、加购、预览并确认下单。'), logo: flashBuyImage },
 ]
 
 const TrashIcon = () => (
@@ -42,7 +43,7 @@ function SkillDetail({ skillId, onLoad, onClose }) {
         if (!disposed) setSkill(value)
       })
       .catch(reason => {
-        if (!disposed) setError(reason?.message || '加载失败')
+        if (!disposed) setError(reason?.message || ui('加载失败'))
       })
     return () => { disposed = true }
   }, [onLoad, skillId])
@@ -51,16 +52,16 @@ function SkillDetail({ skillId, onLoad, onClose }) {
     <div className="skill-detail-overlay" onClick={onClose}>
       <div className="skill-detail" onClick={event => event.stopPropagation()}>
         <div className="skill-detail-header">
-          <strong>{skill?.name || '自定义技能'}</strong>
-          <button className="skill-detail-close" onClick={onClose} aria-label="关闭">
+          <strong>{skill?.name || ui('自定义技能')}</strong>
+          <button className="skill-detail-close" onClick={onClose} aria-label={ui("关闭")}>
             <svg className="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" />
             </svg>
           </button>
         </div>
         <pre className="skill-detail-content">{error || (skill?.kind === 'event'
-          ? `${skill.trigger.field === 'acTemp' ? '主驾' : skill.trigger.field === 'passengerTemp' ? '副驾' : '后排'}温度${skill.trigger.min != null ? ` ≥ ${skill.trigger.min}℃` : ''}${skill.trigger.max != null ? ` ≤ ${skill.trigger.max}℃` : ''}\n\n提醒：${skill.reminder}\n\n进入条件范围时提醒一次；退出后再次进入可重新触发。`
-          : skill?.instructions) || '加载中...'}</pre>
+          ? ui`${skill.trigger.field === 'acTemp' ? ui('主驾') : skill.trigger.field === 'passengerTemp' ? ui('副驾') : ui('后排')}温度${skill.trigger.min != null ? ` ≥ ${skill.trigger.min}℃` : ''}${skill.trigger.max != null ? ` ≤ ${skill.trigger.max}℃` : ''}\n\n提醒：${skill.reminder}\n\n进入条件范围时提醒一次；退出后再次进入可重新触发。`
+          : skill?.instructions) || ui('加载中...')}</pre>
       </div>
     </div>
   )
@@ -70,7 +71,7 @@ export default function SkillTab({ skills = [], error, onLoad, onDelete }) {
   const [detailId, setDetailId] = useState(null)
 
   const remove = async (skill) => {
-    if (!window.confirm(`删除自定义技能“${skill.name}”？`)) return
+    if (!window.confirm(ui`删除自定义技能“${skill.name}”？`)) return
     try {
       await onDelete(skill.id)
     } catch {
@@ -80,29 +81,29 @@ export default function SkillTab({ skills = [], error, onLoad, onDelete }) {
 
   return (
     <div className="skill-scroll">
-      <h2 className="section-title">座舱能力</h2>
+      <h2 className="section-title">{ui("座舱能力")}</h2>
       <div className="builtin-grid">
         {BUILTIN_SKILLS.map(skill => <BuiltinCard key={skill.id} skill={skill} />)}
       </div>
 
       <div className="custom-head">
-        <span>我的技能</span>
-        <span>通过语音创建</span>
+        <span>{ui("我的技能")}</span>
+        <span>{ui("通过语音创建")}</span>
       </div>
-      <div className="custom-grid" aria-label="自定义技能">
+      <div className="custom-grid" aria-label={ui("自定义技能")}>
         {skills.map(skill => (
           <article key={skill.id} className="custom-skill">
             <span><strong>{skill.name}</strong><span>{skill.description}</span></span>
             <div className="custom-skill-actions">
-              <button className="code-btn" aria-label={`查看${skill.name}详情`} onClick={() => setDetailId(skill.id)}><CodeIcon /></button>
-              <button className="trash-btn" aria-label={`删除${skill.name}`} onClick={() => remove(skill)}><TrashIcon /></button>
+              <button className="code-btn" aria-label={ui`查看${skill.name}详情`} onClick={() => setDetailId(skill.id)}><CodeIcon /></button>
+              <button className="trash-btn" aria-label={ui`删除${skill.name}`} onClick={() => remove(skill)}><TrashIcon /></button>
             </div>
           </article>
         ))}
       </div>
       {!skills.length && (
         <div className="empty-state" style={{ display: 'block' }}>
-          {error || '暂无自定义技能，可以说“创建一个下班回家技能”'}
+          {error || ui('暂无自定义技能，可以说“创建一个下班回家技能”')}
         </div>
       )}
 

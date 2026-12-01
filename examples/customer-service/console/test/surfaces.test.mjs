@@ -41,8 +41,8 @@ test('只读工具建议前台，理由指向延迟', () => {
 })
 
 test('判据顺序：涉款优先于单步写，不能被顺序错乱放到前台', () => {
-  // 【顺序敏感】一个涉款但只有一个必填参数的工具，若先判 single_step_write
-  // 就会被放到前台。RULES 的排列顺序保证 monetary 先命中。
+  // [순서 민감] 한 개의 필수 매개변수만 있는 금액 관련 도구를 먼저 single_step_write로 판단하면 프론트엔드로 보내집니다. RULES의 순서를 보장하여
+  // monetary가 먼저 매칭되도록 합니다.
   const [item] = suggestSurfaces([
     fakeTool('process_refund', {
       annotations: { monetaryHint: true },
@@ -54,8 +54,8 @@ test('判据顺序：涉款优先于单步写，不能被顺序错乱放到前�
 })
 
 test('性质不明的工具兜底走后台', () => {
-  // 参数多且没有任何标注 —— manifest 说不清它是什么。
-  // 放后台只是慢，放前台可能绕过尚未识别的保护。
+  // 여러 매개변수가 있고 주석이 하나도 없는 경우 — manifest이 무엇을 설명하는지 모호합니다. 백그라운드에서 처리하면 느려지고, 프론트엔드에서 처리하면 아직
+  // 식별되지 않은 보호를 우회할 수 있습니다.
   const [item] = suggestSurfaces([
     fakeTool('mystery_tool', { required: ['a', 'b', 'c', 'd'] }),
   ])
@@ -64,10 +64,9 @@ test('性质不明的工具兜底走后台', () => {
 })
 
 test('自动建议与手写的前台白名单一致', () => {
-  // 【交叉验证】surfaces.mjs 不读 FRONTEND_TOOL_NAMES，它只看 manifest 的
-  // annotations 与 schema。两条独立路径得出同一份名单，说明手写白名单
-  // 与工具自身声明的性质没有矛盾。
-  // 这条如果变红，要么是新工具的标注漏了，要么是白名单被手改跑偏了。
+  // [교차 검증] surfaces.mjs는 FRONTEND_TOOL_NAMES를 읽지 않고 manifest의 annotations와 schema만 확인합니다. 두
+  // 독립적인 경로가 동일한 명단을 산출하면, 수동으로 작성한 화이트리스트와 도구 자체의 선언적 속성이 모순되지 않음을 의미합니다. 이 테스트가 빨간색으로 표시되면,
+  // 새로 추가된 도구의 주석이 누락되었거나 화이트리스트가 수동으로 수정되어 어긋났을 것입니다.
   const auto = suggestSurfaces()
     .filter(item => item.suggested === 'frontend')
     .map(item => item.name)
@@ -80,7 +79,7 @@ test('生成的 frontend-mcp.json 只含建议前台的工具', () => {
   const names = Object.keys(config.servers['customer-service'].tools)
   assert.deepEqual(names.sort(), [...FRONTEND_TOOL_NAMES].sort())
   assert.equal(config.version, 1)
-  // url 保留成占位符，由 .env.local 注入 —— 配置文件里不写死端口
+  // url은 .env.local에서 주입되는 플레이스홀더로 남겨둡니다. 설정 파일에는 포트를 하드코딩하지 않아야 합니다.
   assert.match(config.servers['customer-service'].url, /^\$\{/)
 })
 
@@ -105,7 +104,7 @@ test('把后台工具挪到前台标为 risk，反方向只是 slowdown', () => 
 test('没有推翻时不产生警告', () => {
   const suggestions = suggestSurfaces()
   assert.equal(overrideWarnings(suggestions).length, 0)
-  // 显式写成和建议一样的值也不算推翻
+  // 명시적으로 제안된 값과 동일한 값을 작성해도 반박으로 간주되지 않습니다.
   assert.equal(overrideWarnings(suggestions, { get_order: 'frontend' }).length, 0)
 })
 

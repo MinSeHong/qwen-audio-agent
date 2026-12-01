@@ -1,3 +1,4 @@
+import { ui } from "../i18n.mjs"
 // Replaceable cockpit client: conversation crosses GCP, while scenario panels
 // observe the Cockpit Service directly. Keep Agent and Realtime provider logic
 // out of this component tree.
@@ -56,8 +57,8 @@ const VALID_TABS = ['persona', 'skills', 'memory']
 const PERSONA_STORAGE_KEY = 'selectedPersona'
 const VOICE_STORAGE_KEY = 'selectedVoice'
 const INITIAL_WEATHER_STATE = {
-  city: '杭州市',
-  dayweather: '多云',
+  city: ui('杭州市'),
+  dayweather: ui('多云'),
   daytemp: '28',
 }
 const INITIAL_FLASH_BUY_STATE = {
@@ -151,7 +152,7 @@ export default function App() {
     DEFAULT_COCKPIT_VOICE,
     COCKPIT_VOICE_IDS,
   ))
-  const [selectedWake, setSelectedWake] = useState('主驾')
+  const [selectedWake, setSelectedWake] = useState(ui('主驾'))
   const carState = cockpitState?.vehicle || INITIAL_CAR_STATE
   const [showChat, setShowChat] = useState(false)
   const [chatMessages, setChatMessages] = useState([])
@@ -172,7 +173,7 @@ export default function App() {
     setCommandError('')
     return executeCockpitCommand(name, args).catch(error => {
       console.warn(`Cockpit command ${name} failed`, error)
-      setCommandError(error.message || '座舱操作失败')
+      setCommandError(error.message || ui('座舱操作失败'))
       return null
     })
   }, [executeCockpitCommand])
@@ -192,7 +193,7 @@ export default function App() {
       const result = await runCockpitCommand('navigation_set_route_strategy', { strategy })
       const event = navigationPreferenceEvent(result, cockpitId)
       // The authoritative SSE snapshot also covers changes made by voice tools.
-      if (!event && result) setCommandError(result.content || '路线偏好未更新')
+      if (!event && result) setCommandError(result.content || ui('路线偏好未更新'))
     } finally {
       setRouteStrategyPending(false)
     }
@@ -512,7 +513,7 @@ export default function App() {
   }, [loadMemories, screen, settingsTab])
 
   return (
-    <main className={`device ${screen === 'multi-zone' ? 'is-multi-zone' : ''}`} aria-label="车机语音交互原型">
+    <main className={`device ${screen === 'multi-zone' ? 'is-multi-zone' : ''}`} aria-label={ui("车机语音交互原型")}>
       <section className="screen">
         <TopBar weather={weatherState} />
 

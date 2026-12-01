@@ -52,11 +52,9 @@ const EXTRACTOR_SYSTEM_PROMPT = [
   '规则：',
   '- user 只保存用户本人明确提出、会直接改变未来交互方式的长期指令：称呼、关系、助手在该用户面前的名称、语言、表达风格和默认做法。不得推测。',
   '- memory 只保存用户本人明确陈述、稳定且具有跨会话价值的非交互事实与决定：所在地、习惯、兴趣、人际关系事实、项目、长期目标或计划。不得推测。',
-  // 别在这条规则上再加「不要把对话原话当 old_text」之类的强调 —— 试过了，
-  // A/B 各 15 轮同时段交替发起：edit 误用率 73% → 73%，一点没降，只是把写入
-  // 成功率从 MEMORY 挪到了 USER（60%→20% / 13%→47%），总量还少 1。
-  // 模型误用 edits 这件事靠 prompt 管不住，已改为在 pruneUnappliableEdits 里
-  // 结构性兜住。
+  // “대화 원문을 old_text로 사용하지 말라”는 문구는 추가하지 않는다. 같은 시간대에 각 조건을 15회씩 교대로 시험했지만 edit 오용률은 73%에서 73%로
+  // 그대로였다. 쓰기 성공률만 MEMORY에서 60%→20%, USER에서 13%→47%로 바뀌고 전체 성공 건수는 1건 줄었다. prompt로 막기 어려워
+  // pruneUnappliableEdits에서 적용할 수 없는 edits를 걸러낸다.
   '- edits 用于更正或删除已有内容；old_text 必须逐字来自对应的现有文档且只出现一次。删除时 new_text 为空。',
   '- append 是追加到对应文档的完整 Markdown 块，可包含多项信息并使用合适的小标题；没有新增时为空字符串。',
   '- 保持文档简洁、自然、可直接由人阅读，不添加 ID、时间戳、来源或 JSON 字段。',
@@ -67,8 +65,8 @@ const EXTRACTOR_SYSTEM_PROMPT = [
   '- 没有值得修改的内容时输出 {"changes":[]}。',
 ].join('\n')
 
-// 与 MarkdownContextStore 的 old_text 判定同口径：不重叠计数，必须恰好一次。
-// 两处口径必须一致，否则这里放行的 edit 会在 prepareEdit 里再次被拒。
+// MarkdownContextStore의 old_text 판정과 동일한 기준: 중복되지 않게 세어야 하며 정확히 한 번만 적용되어야 합니다. 두 기준이 일치하지
+// 않으면 여기에서 허용된 편집은 prepareEdit에서 다시 거절될 것입니다.
 function countOccurrences(content, needle) {
   if (!needle) return 0
   let count = 0
@@ -80,19 +78,19 @@ function countOccurrences(content, needle) {
   return count
 }
 
-// 摘掉落不了地的 edit。
+// edit을 떨어뜨리지 않도록 함.
 //
-// 模型很容易把【对话里的原话】当成 old_text，而 old_text 必须是【现有文档里】的
-// 原文；文档还是空模板时更是必错。这类 edit 在 prepareEdit 里会抛错，而 apply 是
-// 整批原子的 —— 一条坏 edit 会连带丢掉同一批里完全正确的 append。
+// 모델이 대화 속 원문을 old_text로 잘못 인식할 수 있는데, old_text는 반드시 기존 문서 내의 원문이어야 합니다. 문서가 빈 템플릿인 경우 오류 발생
+// 확률이 더욱 높아집니다. 이러한 수정 작업은 prepareEdit에서 예외를 던지고, apply는 일괄 처리 방식이라 하나의 잘못된 수정이 같은 배치에 포함된
+// 완전히 올바른 append도 함께 손실될 수 있습니다.
 //
-// 这里按顺序在副本上模拟替换（edits 是顺序应用的，后一条可能依赖前一条的结果），
-// 找不到或出现多次的单独摘出去，保住其余部分。
+// 여기서 복본 위에서 순차적으로 대체를 시뮬레이션합니다(에디트는 순차 적용되며, 후속 에디트가 이전 결과에 의존할 수 있음). 찾지 못하거나 중복된 항목은 따로
+// 분리하고 나머지 부분은 유지합니다.
 //
-// 已知限制：这里用的是 memoryService.list() 给出的内容，与喂给模型的是同一份，
-// 因此和模型的视角一致；但 prepareEdit 用的是未截断的原文。文档超过注入预算时，
-// 被截断部分若含重复文本，仍可能在 prepareEdit 处判为 ambiguous 而整批失败。
-// 那种情况下 read 侧本来就有截断告警，属可接受的窄边界。
+// 알려진 제한 사항: 여기서는 memoryService.list()가 제공하는 내용을 사용하며, 이는 모델에 입력되는 내용과 동일하므로 모델의 관점과 일치합니다.
+// 그러나 prepareEdit는 원본을 절단하지 않은 상태로 사용합니다. 문서가 주입 예산을 초과할 경우, 절단된 부분 내에 중복 텍스트가 포함되어 있으면
+// prepareEdit에서 모호하다고 판단되어 전체 배치 실패가 발생할 수 있습니다. 이러한 상황에서는 read 측에 이미 절단 경고가 존재하므로 허용 가능한 좁은
+// 경계입니다.
 function pruneUnappliableEdits(edits = [], currentContent = '') {
   let working = String(currentContent || '')
   const kept = []
@@ -301,8 +299,8 @@ export class MemoryExtractor {
       this.audit?.record({ op: 'skip', ownerId, reason: 'sensitive' })
       return
     }
-    // 摘掉落不了地的 edit —— 见 pruneUnappliableEdits 的注释。必须排在边界校验
-    // 之前：被摘掉的 new_text 不会写入，不该再参与「该进哪个文档」的判断。
+    // 떨어뜨려서 땅에 닿지 않게 하는 edit — pruneUnappliableEdits 메서드의 주석을 참조. 경계 검증 전에 배치되어야 함: 제거된 new_text는
+    // 작성되지 않으므로, '어떤 문서에 들어갈 것인가' 판단에는 더 이상 참여하지 않아야 함.
     const droppedEdits = []
     const applicable = []
     for (const change of changes) {
@@ -311,7 +309,7 @@ export class MemoryExtractor {
       for (const item of dropped) {
         droppedEdits.push({ document: change.document, ...item })
       }
-      // edits 全被摘掉、又没有 append 的 change 整个不要
+      // 수정 사항 모두 제거하고, 추가된 변경 사항은 전체적으로 삭제
       if (kept.length || change.append) {
         applicable.push({ ...change, edits: kept })
       }

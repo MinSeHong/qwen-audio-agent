@@ -34,6 +34,7 @@ import {
 import {
   desktopTranslator,
   effectiveDesktopLanguage,
+  localizeDesktopError,
 } from './i18n.mjs'
 import { readGatewayHealth } from '../../shared/gateway/http-client.mjs'
 import { GatewayConnectionProfileStore } from '../../shared/gateway/connection-profiles.mjs'
@@ -126,8 +127,8 @@ const logger = createLogger({
   directory: clientPaths.logDirectory,
 })
 const skinsRoot = clientPaths.skinsDirectory
-// 设置表单读写共享配置目录的 config.env；悬浮球摆位等
-// 窗口状态是桌面专属，经 ui-state.json 留在桌面版自己的数据目录。
+// 설정 양식은 공유 설정 디렉터리의 config.env를 읽고 쓴다.
+// 오브 위치 등 데스크톱 창 상태는 앱 데이터 디렉터리의 ui-state.json에 저장한다.
 const desktopSettingsStore = createSettingsStore({
   configDir: runtimeEnvironment.configDirectory,
   clientDir: clientPaths.directory,
@@ -149,7 +150,8 @@ const orbPlacement = createOrbPlacement({
   saveState: state => desktopSettingsStore.orbPosition.save(state),
 })
 
-// 生效皮肤：内置 id 直接用；导入皮肤缺包时回退 fluid（skin-store 单一实现）。
+// 기본 스킨은 ID를 그대로 사용한다.
+// 가져온 스킨 패키지가 사라졌을 때의 fluid 대체 처리는 skin-store가 담당한다.
 function effectiveOrbSkin(orbSkin) {
   return resolveEffectiveOrbSkin(orbSkin, { skinsRoot })
 }
@@ -253,9 +255,8 @@ function readDesktopGatewayHealth(origin) {
 function configuredGatewayEnvironment() {
   const raw = readFileSync(runtimeEnvironment.configPath, 'utf8')
   const configured = parseEnv(raw)
-  // 自动休眠超时必须与 orb 前端一致：客户端配置可能缺省（首次安装），
-  // 这里总是注入归一化后的有效值，避免前端 60 秒隐藏
-  // 而网关 sleepTimeoutMs=0 永不休眠的分歧。
+  // 오브와 게이트웨이의 자동 절전 시간을 맞춘다.
+  // 최초 설치처럼 값이 없어도 정규화한 값을 전달해 오브만 60초 후 숨고 게이트웨이는 계속 켜지는 상황을 방지한다.
   const settings = desktopSettingsStore.load()
   return desktopGatewayEnvironment({
     env: process.env,
@@ -320,7 +321,7 @@ async function startLocalGateway(origin, accessToken = gatewayAccessToken) {
       if (message?.type !== 'qwen-audio-agent:offline-notification') return
       const task = message.task || {}
       new Notification({
-        title: '千问 Audio 提醒',
+        title: desktopText('千问 Audio 提醒'),
         body: String(task.result || task.objective || ''),
       }).show()
     }
@@ -471,7 +472,7 @@ function configurePermissions(window) {
 async function showUnavailable(window) {
   if (window.isDestroyed()) return
   await window.loadFile(fallbackPage, {
-    query: { target: appOrigin },
+    query: { target: appOrigin, lang: effectiveDesktopLanguage(desktopLanguage, app.getLocale()) },
   })
   clearTimeout(reconnectTimer)
   reconnectTimer = setTimeout(() => {
@@ -599,7 +600,7 @@ function createWindow() {
     },
   })
 
-  // 悬浮层级与全屏空间可见性统一走 orb-shell 契约（与嵌入宿主同一配方）。
+  // 오브의 표시 순서와 전체 화면 공간에서의 가시성은 임베딩 호스트와 같은 orb-shell 설정을 따른다.
   configureOrbWindow(window)
   configurePermissions(window)
 
@@ -684,8 +685,7 @@ function showSettings() {
   settingsWindow = createSettingsWindow()
 }
 
-// 悬浮球 IPC（拖拽、生命周期、打开设置、请求退出）统一走 orb-shell 契约
-// 绑定：桌面版与嵌入宿主共用同一份实现，防止两个外壳漂移。
+// 데스크톱과 임베딩 호스트가 같은 orb-shell을 통해 오브 드래그, 수명 주기, 설정 열기와 종료 요청 IPC를 연결한다.
 const orbShell = bindOrbShell({
   ipc: ipcMain,
   getWindow: () => mainWindow,
@@ -898,14 +898,15 @@ ipcMain.handle('qwen-audio-agent:set-node-path', async (event, nodePath) => {
   // Node discovery is a local Gateway launch setting, persisted by the store.
   desktopSettingsStore.save({ nodePath: trimmed })
 
-  // 立即生效：直接操作 PATH，不依赖 spawnSync（打包后可能不可用）
+  // 패키징 후 spawnSync를 사용하지 못할 수 있으므로 PATH를 직접 갱신해 즉시 적용한다.
   process.env.QWEN_AUDIO_AGENT_NODE_PATH = trimmed
   process.env.PATH = mergeSearchPath(process.env.PATH, trimmed, {
     platform: process.platform,
     prepend: false,
   })
 
-  // 再跑 expandProcessPath 利用 where/reg 补充其他路径（失败不影响已设置的路径）
+  // expandProcessPath가 where와 레지스트리에서 추가 경로를 찾는다.
+  // 실패하더라도 이미 설정한 경로는 유지된다.
   try {
     expandProcessPath({ cacheFile: clientPaths.pathCacheFile })
   } catch {
@@ -1003,7 +1004,7 @@ ipcMain.handle('qwen-audio-agent:updater-check', async event => {
   return desktopUpdater ? desktopUpdater.check() : null
 })
 
-// 仅在安装包已下载完成时允许触发安装，避免误重启。
+// 예기치 않은 재시작을 막기 위해 다운로드가 완료된 설치 패키지만 실행한다.
 ipcMain.handle('qwen-audio-agent:updater-install', event => {
   if (!settingsWindow || event.sender !== settingsWindow.webContents) {
     throw new Error('无权安装更新')
@@ -1203,7 +1204,8 @@ ipcMain.handle('qwen-audio-agent:skin-import', async event => {
   }
   const selection = await dialog.showOpenDialog(settingsWindow, {
     title: desktopText('导入皮肤'),
-    // macOS 支持同时选文件与文件夹；其余平台选 zip 或皮肤包里的 pet.json。
+    // macOS에서는 파일과 폴더를 모두 선택할 수 있다.
+    // 다른 플랫폼에서는 zip 또는 스킨 폴더의 pet.json을 선택한다.
     properties: process.platform === 'darwin'
       ? ['openFile', 'openDirectory']
       : ['openFile'],
@@ -1258,7 +1260,7 @@ async function consumeGatewayPairingCode(value) {
     logger.warn('gateway.remote_pairing_failed', { error })
     dialog.showErrorBox(
       desktopText('Gateway 连接失败'),
-      String(error?.message || error),
+      localizeDesktopError(error?.message || error, desktopText),
     )
   }
 }
@@ -1353,7 +1355,7 @@ if (!app.requestSingleInstanceLock()) {
   }).catch(error => {
     const message = error?.stack || error?.message || String(error)
     logger.fatal('desktop.start_failed', { error, message })
-    dialog.showErrorBox('Qwen Audio Agent 无法启动', message)
+    dialog.showErrorBox(desktopText('Qwen Audio Agent 无法启动'), localizeDesktopError(message, desktopText))
     app.quit()
   })
 

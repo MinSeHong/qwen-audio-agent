@@ -31,7 +31,7 @@ function runHelper(op, ...args) {
         ? resolve(ROOT, 'scripts/runtime/prepare-openclaw-config.mjs')
         : resolve(ROOT, 'scripts/runtime/sync-openclaw-gateway-token.mjs'))
   const env = IS_DESKTOP ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env
-  // Desktop helper 接受 op 作为首参数；独立脚本（prepare/sync-token）不接受。
+  // Desktop helper는 첫 번째 인자로 `op`를 받지만, 독립 스크립트 (prepare/sync-token)는 받지 않습니다.
   const scriptArgs = isDesktopHelper ? [op, ...args] : args
   return spawnSync(process.execPath, [script, ...scriptArgs], { env, stdio: 'inherit' })
 }

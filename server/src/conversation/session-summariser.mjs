@@ -1,16 +1,16 @@
-// 会话摘要产出器 —— 会话结束时把本场压成 topics + 一句 gist。
+// 세션 요약 생성기 — 세션 종료 시 해당 세션을 토픽과 한 줄의 핵심 내용으로 압축합니다.
 //
-// 为什么是独立的第三次模型调用，而不是挂到抽取器或观察器上：
-//   · 抽取器的立场是「只记用户明说的、不得推测」，它的产出直接进 USER.md /
-//     MEMORY.md。摘要是概括，天然带归纳，混进去会磨掉那条边界。
-//   · 观察器的产出必须过「quote 逐字来自用户轮」的硬校验，而 gist 是概括、
-//     不是原话，永远过不了 —— 为它开一个校验豁免口子，等于把那条防护打穿。
-//   · 三者的失败也应当互相隔离：摘要失败不该连带丢掉一次画像观察。
+// 왜 독립적인 세 번째 모델 호출이 아니라 추출기나 관찰자에 연결하는 것이냐:
+//   추출기는 '사용자가 명시한 것만 기록하고 추측하지 않는다'는 입장을 따르며, 그 산출물은 바로 USER.md에 반영됩니다.
+//     MEMORY.md 요약은 본질적으로 일반화된 내용으로, 경계선과 혼용하면 그 경계가 희미해집니다.
+//   · 옵저버의 출력은 'quote(문장 그대로 사용자 턴에서 가져옴)'에 대한 엄격한 검증이 필요하며, gist는 요약입니다.
+//     원문 그대로면 영원히 통과할 수 없으므로, 이를 위한 검증 예외를 열어 해당 보호 장치를 뚫는 셈이다.
+//   세 가지 실패도 서로 격리되어야 합니다: 요약 실패가 한 번의 프로필 관찰을 함께 잃게 해서는 안 됩니다.
 //
-// 与另外两条链路一致的纪律：
-//   · 同源输入（ConversationSync 的本场转写），不依赖任何会话内压缩机制
-//   · 失败静默，绝不延迟或打断会话关闭，绝不发声
-//   · 会话过短就不调模型，省掉一次没意义的往返
+// 다른 두 링크와 동일한 규율:
+//   동일 출처 입력 (ConversationSync의 본장 전사)은 어떤 세션 내 압축 메커니즘에도 의존하지 않습니다.
+//   · 실패 시 침묵, 세션 종료 지연 또는 중단 없음, 절대 소리 내지 않음
+//   회화가 너무 짧으면 모델을 호출하지 않아 불필요한 왕복을 줄입니다.
 
 import { SESSION_DIGEST_LIMITS, normaliseTopics } from './session-digest.mjs'
 
@@ -52,8 +52,8 @@ export class SessionSummariser {
     logger = console,
     minUserMessages = 4,
     maxTranscriptChars = 6000,
-    // 取本场派出去的活。用回调而不是直接注入 taskManager：这里只需要「本场有哪些
-    // 任务」这一个能力，让 conversation/ 去依赖 task/ 会把两个领域绑在一起。
+    // 이 필드의 외부 작업을 가져옵니다. taskManager를 직접 주입하는 대신 콜백을 사용했습니다: 여기서는 단순히 '이 필드에 어떤 작업들이 있는지'라는 기능만
+    // 필요하므로, conversation/ 가 task/ 에 의존하면 두 도메인이 서로 묶이는 문제가 발생합니다.
     listSessionWork = null,
   } = {}) {
     this.digestPool = digestPool
@@ -74,7 +74,7 @@ export class SessionSummariser {
     if (!this.enabled()) return null
     const safeOwnerId = String(ownerId || '')
     if (!safeOwnerId || !sessionId) return null
-    // 重连会让同一场会话触发两次关闭钩子；已经记过就不必再花一次调用。
+    // 재연결은 동일한 세션에서 두 번의 닫기 훅을 트리거하게 합니다; 이미 기록했으므로 추가 호출이 불필요합니다.
     if (this.digestPool.has({ ownerId: safeOwnerId, sessionId })) return null
     const messages = this.conversationSync?.list({
       ownerId: safeOwnerId,
@@ -123,7 +123,7 @@ export class SessionSummariser {
     const topics = normaliseTopics(parsed?.topics)
     const gist = String(parsed?.gist || '').replace(/\s+/g, ' ').trim()
     const work = this.collectWork({ ownerId, sessionId })
-    // 没话题、没要点、也没派过活，这场就不值得记一条
+    // 주제가 없고, 핵심도 없으며, 실제 업무도 수행하지 않았으니 이 회의는 기록할 가치가 없다.
     if (!topics.length && !gist && !work.length) {
       this.audit?.record({ op: 'skip', ownerId, reason: 'no_topic' })
       return null
@@ -138,7 +138,7 @@ export class SessionSummariser {
       work,
     })
     if (!digest) {
-      // 落盘侧也会拒（敏感内容、字段不全），那不是错误，只是没收下。
+      // 서버 측도 거부합니다(민감한 내용, 필드 불완전). 그것은 오류가 아니라 단순히 회수하는 것입니다.
       this.audit?.record({ op: 'skip', ownerId, reason: 'digest_rejected' })
       return null
     }
@@ -157,9 +157,9 @@ export class SessionSummariser {
     return digest
   }
 
-  // 任务台账终态只留 30 天，而摘要留 90 天。把本场派过的活沉淀进摘要，
-  // 台账清理后仍答得上「上个月让你做过这件事」——只是届时给不出状态了。
-  // 取不到任务不是错误：这条链路失败不该连带丢掉整条摘要。
+  // 작업 명세서의 최종 상태는 30 일만 유지하고, 요약은 90 일을 유지합니다. 본 회의에서 분배된 작업을 요약에 기록하여, 작업 명세서를 정리한 후에도 '지난 달
+  // 이 일을 해달라고 요청했다'고 답할 수 있게 합니다. 다만 그 시점에는 상태를 확인할 수는 없습니다. 작업을 조회하지 못한다는 것은 오류가 아닙니다: 이 연결
+  // 경로가 실패해도 전체 요약이 함께 삭제되어서는 안 됩니다.
   collectWork({ ownerId, sessionId }) {
     if (typeof this.listSessionWork !== 'function') return []
     try {

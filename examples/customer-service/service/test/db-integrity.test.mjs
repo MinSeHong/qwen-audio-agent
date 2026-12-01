@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CustomerService } from '../service.mjs'
 
-// db.json 是手写的，20 个订单 × 每个订单多个 itemId 引用 —— 手写必然有错。
-// 这些断言不是「测代码」，是【测数据】：裁剪自 τ² 的库必须自洽，
-// 否则 executor 会在运行时拿到 undefined，而那时排查成本高得多。
+// db.json은 수동으로 작성된 데이터이므로, 20 개의 주문 × 각 주문당 여러 itemId 참조 구조에서 오류가 발생할 가능성이 높습니다. 이러한 단언은 '코드
+// 검증'이 아니라 '데이터 무결성 검증'입니다: τ² 에서 추출한 라이브러리는 자체적으로 일관성을 유지해야 하며, 그렇지 않으면 실행 시점에 undefined가
+// 발생하여 디버깅 비용이 크게 증가하기 때문입니다.
 
 const db = JSON.parse(readFileSync(
   new URL('../../domains/retail/db.json', import.meta.url), 'utf8',
@@ -106,7 +106,7 @@ test('状态与时间戳一致', () => {
     }
     if (order.status === 'shipped') assert.ok(order.shippedAt, `${order.orderId} 缺 shippedAt`)
     if (order.status === 'cancelled') assert.ok(order.cancelledAt, `${order.orderId} 缺 cancelledAt`)
-    // pending 反过来不能有这些时间戳，否则「能不能取消」的判定会走偏
+    // pending 상태에는 이 타임스탬프가 없어야 한다. 값이 있으면 취소 가능 여부를 잘못 판단한다.
     if (order.status === 'pending') {
       assert.equal(order.shippedAt, undefined, `${order.orderId} 是 pending 却有 shippedAt`)
       assert.equal(order.deliveredAt, undefined, `${order.orderId} 是 pending 却有 deliveredAt`)
@@ -114,8 +114,8 @@ test('状态与时间戳一致', () => {
   }
 })
 
-// 下面几条守的是【场景覆盖】而不是数据合法性：计划 §3.1 列了 6 个零售场景，
-// 每个都需要特定形态的订单。少了哪一类，对应场景就没法演示。
+// 아래 항목들은 데이터 유효성을 지키는 것이 아니라 【시나리오 커버리지】를 준수합니다: 계획 §3.1 에는 6 가지 소매 시나리오가 나열되어 있으며, 각 시나리오에는
+// 특정 형태의 주문이 필요합니다. 어떤 유형이 누락되면 해당 시나리오의 데모가 불가능해집니다.
 test('场景覆盖：四种订单状态都有', () => {
   const statuses = new Set(db.orders.map(order => order.status))
   for (const wanted of ['pending', 'shipped', 'delivered', 'cancelled']) {
@@ -149,13 +149,12 @@ test('场景覆盖：有缺货变体（库存校验用例）', () => {
   )
 })
 
-// ── 日期锚定：这个 demo 不该随时间腐烂 ──
+// 시간이 지나도 데모가 같은 결과를 내도록 기준 날짜를 고정한다.
 
 test('两个域都声明了 _anchorDate', () => {
-  // 【这条守着一个真实的腐烂】
-  // db.json 里的 deliveredAt 是写死的。写它那天 #W2094558 是「3 天前签收」，
-  // 在 digital 类 7 天窗口内。一周之后它变成 8 天，退货测试就红了，
-  // 而代码一行没改 —— 我是在别的改动之后跑全量才发现两条早已在挂。
+  // `db.json` 내의 `deliveredAt` 값은 고정되어 있습니다. 해당 값을 작성한 날 (#W2094558)은 "3일 전 수령"으로, digital 카테고리
+  // 7일 반환 창구 내에 있었습니다. 한 주가 지난 후 해당 날짜는 8 일이 되어 반품 테스트가 빨간색으로 표시되지만 코드는 수정되지 않았습니다. 다른 변경 사항이
+  // 적용된 후 전체 실행을 수행하면서 두 가지 문제가 이미 발생하고 있음을 발견했습니다.
   for (const domain of ['retail', 'airline']) {
     const raw = JSON.parse(readFileSync(
       new URL(`../../domains/${domain}/db.json`, import.meta.url), 'utf8',
@@ -167,9 +166,8 @@ test('两个域都声明了 _anchorDate', () => {
 })
 
 test('装载之后没有「未来的过去事件」', () => {
-  // 平移量算错就会让 bookedAt / deliveredAt 跑到未来 ——
-  // 那时「出票 24 小时内可免费退」这类判定全乱，而且症状很怪：
-  // 客户刚下的单显示成负天数。
+  // 이동량이 잘못 계산되면 `bookedAt`/`deliveredAt`가 미래로 이동하게 됩니다. 이때 "발권 후 24 시간 이내 무료 취소" 같은 판단이 모두
+  // 깨지고, 증상이 매우 특이하게 나타납니다: 고객이 바로 주문한 주문이 음의 일수(-days)로 표시됩니다.
   for (const domain of ['retail', 'airline']) {
     const db = new CustomerService().snapshot(`anchor-${domain}`, domain).db
     for (const order of db.orders || []) {
@@ -187,8 +185,8 @@ test('装载之后没有「未来的过去事件」', () => {
 })
 
 test('零售的签收天数分布跨过每一个退货时限', () => {
-  // 平移之后每个时限的两侧都要有样本，否则「可退」和「拒退」只能演一半。
-  // 这一条同时守着锚点没被改坏 —— 锚点偏一天，某个边界就可能空出来。
+  // 이동 후 각 시간대의 양쪽 모두 샘플이 있어야 "되돌리기"와 "거부하기"가 반만 수행되는 문제가 발생하지 않습니다. 이 규칙은 동시에 앵커 포인트가 손상되지 않도록
+  // 보장합니다 — 앵커 포인트가 하루씩 치우치면 특정 경계가 비어날 수 있기 때문입니다.
   const db = new CustomerService().snapshot('anchor-window', 'retail').db
   const daysOf = order => Math.floor(
     (Date.now() - new Date(order.deliveredAt).getTime()) / 86_400_000,
@@ -203,7 +201,7 @@ test('零售的签收天数分布跨过每一个退货时限', () => {
       byCategory.get(product.category).push(daysOf(order))
     }
   }
-  // digital 的窗口是 7 天：两侧都要有
+  // `digital`의 윈도우는 7 일이며 양쪽 모두에 있어야 합니다.
   const digital = byCategory.get('digital') || []
   assert.ok(digital.some(days => days <= 7), `digital 没有 7 天内的样本：${digital}`)
   assert.ok(digital.some(days => days > 7), `digital 没有超期样本：${digital}`)
@@ -213,14 +211,14 @@ test('航空的出票时长与航班状态都还原了写测试那天的事实',
   const db = new CustomerService().snapshot('anchor-air', 'airline').db
   const hoursOf = iso => (Date.now() - new Date(iso).getTime()) / 3_600_000
 
-  // 退票测试要求这三笔「超 24 小时」—— 它们分别验特价舱不可退、
-  // 公务舱可退、有保险走保险。任一笔落进 24 小时内，那三条断言就测的是别的分支。
+  // 이 세 환불 테스트의 예약은 발권 후 24시간을 넘어야 한다. 특가석 환불 불가, 비즈니스석 환불 가능, 보험을 통한 환불을 각각 검증하기 때문이다. 하나라도
+  // 24시간 이내라면 의도와 다른 분기를 검사하게 된다.
   for (const id of ['CYR8806', 'CYR8807', 'CYR8808']) {
     const reservation = db.reservations.find(item => item.reservationId === id)
     assert.ok(hoursOf(reservation.bookedAt) > 24,
       `${id} 出票只有 ${hoursOf(reservation.bookedAt).toFixed(1)} 小时，落进了 24 小时窗口`)
   }
-  // 已飞、已取消、延误各要有至少一班 —— 三种状态分别支撑不同的判定
+  // 각 상태(출발 완료, 취소, 지연)마다 최소 하나의 항공편이 있어야 합니다 — 세 가지 상태는 각각 다른 판단 기준을 지원합니다.
   const statuses = new Set(db.flights.map(flight => flight.status))
   for (const status of ['flown', 'cancelled', 'delayed']) {
     assert.ok(statuses.has(status), `没有 status=${status} 的航班`)
@@ -228,15 +226,14 @@ test('航空的出票时长与航班状态都还原了写测试那天的事实',
 })
 
 test('航段指向的航班在平移之后仍然对得上', () => {
-  // 【这条的强度有限，如实记下来】
-  // 航段和航班用的是【同一个字段名】date，所以平移逻辑要么都作用要么都不作用，
-  // 两边永远一致。试过两个突变都没能让它变红：
-  //   从 DATE_FIELDS 里去掉 'date'       → 两边都不平移，仍然相等
-  //   让纯日期字段也带上时刻            → 两边都变 ISO，仍然相等
+  // 이 항목의 강도는 제한적입니다. 실제 기록 그대로 유지합니다. 구간과 항공편은 동일한 필드명 `date`를 사용하므로, 이동 로직은 모두 적용되거나 모두 적용되지
+  // 않아 양쪽이 항상 일치합니다. 두 가지 변이를 시도해도 빨간색으로 표시되지는 않았습니다:
+  //   DATE_FIELDS에서 'date' 제거 → 양쪽 모두 평이하지 않아서 여전히 동일함
+  //   날짜 전용 필드에도 시각을 붙이면 양쪽이 모두 같은 ISO 형식으로 바뀌어 여전히 일치한다.
   //
-  // 所以它守的不是「断链」，是「平移之后引用关系还在」这个更弱的性质 ——
-  // 真正能断链的改动是给两类字段用不同的平移量，而现在的实现结构上做不到。
-  // 留着它有价值：将来若有人把航班日期改成从别处算，这条会红。
+  // 이 코드는 "연결 끊기"가 아니라, "병렬 이동 후 참조 관계 유지"라는 더 약한 속성을 지키고 있습니다. 실제로 연결을 끊으려면 두 가지 필드에 서로 다른 병렬
+  // 이동량을 적용해야 하지만, 현재 구현 구조상 이를 지원할 수 없습니다. 이 코드를 남겨두는 이유는 가치가 있기 때문입니다: 만약 누군가 항공기 날짜를 외부에서
+  // 계산하도록 변경한다면, 이 줄이 빨간색으로 표시됩니다.
   const db = new CustomerService().snapshot('anchor-seg', 'airline').db
   for (const reservation of db.reservations) {
     for (const segment of reservation.segments) {
@@ -250,9 +247,8 @@ test('航段指向的航班在平移之后仍然对得上', () => {
 })
 
 test('纯日期字段平移后仍是 YYYY-MM-DD', () => {
-  // 航班的 date 是纯日期。平移时若直接 toISOString() 会变成带时刻的长串，
-  // 而工具里到处按 YYYY-MM-DD 比较和显示（get_flight_status 的话术、
-  // search_flights 的候选列表）。这一条比上面那条更能测到格式问题。
+  // 항공편의 date에는 날짜만 들어간다. 날짜를 이동한 후 바로 toISOString()을 쓰면 시각까지 붙지만 get_flight_status의 안내와
+  // search_flights의 후보 목록 등은 YYYY-MM-DD로 비교·표시한다. 위 테스트보다 날짜 형식 오류를 더 잘 잡는다.
   const db = new CustomerService().snapshot('anchor-fmt', 'airline').db
   for (const flight of db.flights) {
     assert.match(flight.date, /^\d{4}-\d{2}-\d{2}$/,

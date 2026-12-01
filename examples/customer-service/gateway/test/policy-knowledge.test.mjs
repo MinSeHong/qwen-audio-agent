@@ -2,11 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PolicyKnowledgeProvider } from '../policy-knowledge.mjs'
 
-// policy 检索源的测试。它是「客服说的每个数字都能追到细则第几行」这条链的起点，
-// 所以断言集中在两件事：原文一字不改、行号对得上。
+// policy 검색 소스 테스트. 상담원이 말한 수치를 규정의 원문 행까지 추적하려면 텍스트가 원문과 정확히 같고 행 번호도 일치해야 한다. 두 조건을 검사한다.
 
 test('协议要求的方法名是 retrieve，不是 search', () => {
-  // 【踩过】第一版写成 search，网关装配直接抛
+  // 첫 구현에서 메서드를 search로 작성하자 게이트웨이를 구성하는 단계에서 바로 예외가 발생했다.
   // 「KnowledgeRetrievalProvider is missing required methods: retrieve」。
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   assert.equal(typeof provider.describe, 'function')
@@ -26,7 +25,7 @@ test('装载后 health 是 ready', () => {
 })
 
 test('未知域直接报错，不静默降级成空', () => {
-  // 空的检索源比没有检索源更糟：模型以为查过了，实际什么都没查到。
+  // 검색 소스는 있지만 비어 있으면 모델이 아무것도 찾지 못하고도 확인을 마쳤다고 여길 수 있다.
   assert.throws(() => new PolicyKnowledgeProvider({ domain: 'nope' }), /未知的客服域/)
 })
 
@@ -40,20 +39,19 @@ test('按章节切分，行号指向 ## 标题所在行', async () => {
 })
 
 test('检索结果的原文一字不改', async () => {
-  // 【不做摘要】摘要一次多一次失真机会，而这份文本的全部价值在于它是权威原文。
+  // 이 문서는 권위 있는 원문 자체가 근거다. 요약할 때마다 왜곡될 수 있으므로 요약하지 않는다.
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await provider.retrieve({ query: '退货时限', topK: 1 })
   const content = results[0].content
-  // 表格必须原样带过来 —— 类别与天数的对应关系全靠它
+  // 유형별 일수의 대응 관계가 유지되도록 표를 원문 그대로 가져온다.
   assert.match(content, /\|\s*服饰鞋包\s*\|\s*apparel\s*\|\s*30 天\s*\|/)
   assert.match(content, /\|\s*数码电子\s*\|\s*digital\s*\|\s*7 天\s*\|/)
   assert.match(content, /\|\s*家用电器\s*\|\s*appliance\s*\|\s*15 天\s*\|/)
 })
 
 test('每段开头带章节名与行号，模型看得到', async () => {
-  // 引用不走 citation 协议 —— normalizeCitation 要求公开 URL，
-  // 没有 url 就返回 null（citation.mjs:21），而 policy 是本机私有文件。
-  // 所以出处必须写进 content 本身，让模型能在答复里说出来。
+  // 로컬 비공개 policy 문서는 공개 URL이 없으므로 citation 프로토콜을 사용할 수 없다. normalizeCitation은 url이 없으면 null을
+  // 반환한다(citation.mjs:21). 모델이 답변에서 출처를 밝힐 수 있도록 content에 직접 넣는다.
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await provider.retrieve({ query: '退款', topK: 1 })
   assert.match(results[0].content, /^《明远优选零售客服细则》.+（第 \d+ 行起）/)
@@ -81,13 +79,11 @@ test('六个真实查询的首位命中都对', async () => {
 })
 
 test('标题命中排在正文命中前面', async () => {
-  // 【这条的用例是反证挑出来的，不是想出来的】
-  // 我最初写的是「查退货时限时运费会排前面」，反证时摘掉加权，排序一模一样 ——
-  // 那个例子是编的，测试是假绿。
+  // 처음에는 반품 기한 검색에서 배송비가 상위에 나온다고 가정했지만 가중치를 제거해도 순서가 같았다. 동작을 검증하지 못하는 사례 대신 반례로 확인한 입력을 사용한다.
   //
-  // 实际起作用的是「身份核验」：
-  //   无加权  九、转人工  |  一、身份核验     ← 转人工那节正文里反复出现「身份核验」
-  //   有加权  一、身份核验  |  九、转人工
+  // 실제로 차이를 보여 주는 검색어는 “본인 확인”이다.
+  //   가중치를 주지 않으면 9절 상담원 연결, 1절 본인 확인 순으로 나온다. 상담원 연결 절의 본문에서 본인 확인을 여러 번 언급하기 때문이다.
+  //   제목 가중치 적용 시 순위: 1절 본인 확인, 9절 상담원 연결.
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await provider.retrieve({ query: '身份核验', topK: 2 })
   assert.match(results[0].metadata.heading, /身份核验/,
@@ -95,9 +91,8 @@ test('标题命中排在正文命中前面', async () => {
 })
 
 test('一个 provider 只装一个域', async () => {
-  // 【踩过】第一版把两个域都装进来，零售会话查「运费谁承担」时
-  // 第二条返回了航空的「免费托运行李额」。
-  // 混域不只是排序噪声 —— 零售客服可能拿航空规则答零售问题。
+  // [경험담] 첫 버전에서는 두 도메인을 모두 어셈블리했다. 소매 세션에서 '배송비 부담자' 를 묻자, 두 번째 결과로 항공사의 '무료 수하물 한도' 가 나왔다.
+  // 도메인 혼용은 단순한 순위 노이즈가 아니다 — 소매 고객에게 항공 규칙으로 답변할 수도 있다.
   const retail = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await retail.retrieve({ query: '运费谁承担', topK: 5 })
   for (const result of results) {
@@ -107,8 +102,8 @@ test('一个 provider 只装一个域', async () => {
 })
 
 test('家具类查不到时限 —— 细则里确实没写', async () => {
-  // 这是「不许编造」在检索层的形态：检索给不出家具类的天数，
-  // 因为原文里没有。实测模型据此答「政策里没有单独列出类别」，没有编。
+  // [이건 '가짜 정보 금지' 가 검색 계층에서 구현된 형태다] 검색 결과에 가구류의 일수가 없으면(원문에 없으므로), 모델은 '정책에 항목별로 명시되지 않았다'고
+  // 답한다. 가짜 정보를 만들지 않는다.
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await provider.retrieve({ query: '家具退货时限', topK: 3 })
   const joined = results.map(result => result.content).join('\n')
@@ -116,7 +111,7 @@ test('家具类查不到时限 —— 细则里确实没写', async () => {
 })
 
 test('空查询返回空，不返回全部章节', async () => {
-  // 返回全部等于把整份 policy 塞进上下文，会挤掉对话历史。
+  // 전체 반환은 policy 전체를 컨텍스트에 주입하는 것으로, 대화 역사를 밀어낸다.
   const provider = new PolicyKnowledgeProvider({ domain: 'retail' })
   const { results } = await provider.retrieve({ query: '   ' })
   assert.equal(results.length, 0)

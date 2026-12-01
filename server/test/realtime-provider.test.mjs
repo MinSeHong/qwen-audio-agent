@@ -1252,9 +1252,8 @@ test('refreshes live session instructions after frontend context changes', async
 })
 
 test('keeps the live session untouched when refreshSession is false', async () => {
-  // instructions 是 prompt 前缀的一部分，重发 session.update 等于换前缀，会让
-  // 整场会话已经建立的前缀缓存失效。所以「更新了上下文但不需要本轮就生效」的
-  // 调用方要能只写缓存、不动会话。
+  // instructions는 프롬프트 접두사에 포함된다. session.update를 다시 보내면 접두사가 달라져 세션에서 쌓은 캐시가 무효화된다. 이번 응답에 바로
+  // 반영할 필요가 없는 문맥 변경은 캐시만 갱신할 수 있어야 한다.
   const frontend = createQwenFrontend({
     agentContext: {
       client: { timeZone: 'Asia/Shanghai', locale: 'zh-CN' },
@@ -1273,8 +1272,7 @@ test('keeps the live session untouched when refreshSession is false', async () =
   await frontend.outputQueue
 
   assert.deepEqual(sent, [], '不该重发 session.update')
-  // 缓存要更新到位：下一次自然的 session.update 必须带上新内容，
-  // 否则这个开关就变成了「丢掉这次更新」。
+  // 다음번에 정상적으로 보내는 session.update에 새 내용이 포함되도록 캐시는 갱신한다. 그래야 옵션을 켜도 이번 변경을 잃지 않는다.
   frontend.updateAgentContext({})
   await frontend.outputQueue
   assert.equal(sent[0].type, 'session.update')
@@ -3064,9 +3062,8 @@ test('sends provider connection messages before regular realtime traffic', async
 })
 
 test('rejects connect fast when speech-to-speech reports its single session slot is busy', async t => {
-  // s2s 服务为单 session 槽：旧连接关闭后槽异步释放，若立即重连（例如语音
-  // 唤醒）会收到 session_limit_reached。该错误必须快速 reject（而非卡死），
-  // 上层 wakeFromSleep 才能带退避重试并在槽释放后连上。
+  // s2s 서버는 세션 하나만 허용하며 연결 종료 후 슬롯을 비동기로 해제한다. 음성으로 깨운 직후처럼 곧바로 재연결하면 session_limit_reached를 받을
+  // 수 있다. 요청이 대기 상태에 머무르지 않고 즉시 실패해야 wakeFromSleep이 대기 간격을 늘려 재시도하고 슬롯 해제 후 연결할 수 있다.
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await new Promise(resolve => server.once('listening', resolve))
   server.once('connection', socket => {

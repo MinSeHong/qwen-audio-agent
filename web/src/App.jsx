@@ -30,8 +30,10 @@ import {
   isBuiltinOrbSkin,
 } from '../../shared/orb-skin-catalog.mjs'
 import { supportsComposerInput } from '../../shared/client-input-capabilities.mjs'
-import { resultLabel } from './presentation.js'
-import { setRuntimeLanguage, syncDocumentLanguage, t } from './i18n.js'
+import { activityLabel, resultLabel } from './presentation.js'
+import {
+  setRuntimeLanguage, setWebLanguagePreference, syncDocumentLanguage, t, webLanguagePreference,
+} from './i18n.js'
 import {
   removeDeliveredTask,
   removeTaskInPhase,
@@ -99,17 +101,17 @@ const compactVoiceControl = desktopOrbMode || activeClientType === 'mobile'
 const composerEnabled = supportsComposerInput(activeClientType)
 const MODEL_INPUT_MODE_ORDER = ['text', 'image', 'video', 'audio']
 const MODEL_INPUT_MODE_LABELS = {
-  text: 'Text',
-  image: 'Image',
-  video: 'Video',
-  audio: 'Audio',
+  text: '文本',
+  image: '图片',
+  video: '视频',
+  audio: '音频',
 }
 
 function modelInputModeList(modes = []) {
   const supported = new Set(modes)
   return MODEL_INPUT_MODE_ORDER
     .filter(mode => supported.has(mode))
-    .map(mode => MODEL_INPUT_MODE_LABELS[mode])
+    .map(mode => t(MODEL_INPUT_MODE_LABELS[mode]))
     .join(' · ')
 }
 
@@ -143,11 +145,11 @@ function labelFor(state) {
 
 function frontendLabel(holder) {
   return holder?.label || {
-    desktop: t('桌面端'),
-    mobile: t('移动端'),
-    cli: t('终端'),
+    desktop: '桌面端',
+    mobile: '移动端',
+    cli: '终端',
     web: 'WebUI',
-  }[holder?.type] || t('其他入口')
+  }[holder?.type] || '其他入口'
 }
 
 function OrbControlIcon({ type, muted = false, collapsed = false }) {
@@ -222,7 +224,7 @@ export default function App() {
   const [waitingForVoice, setWaitingForVoice] = useState(false)
   const [videoCallOpen, setVideoCallOpen] = useState(false)
   const [messages, setMessages] = useState([])
-  const [activity, setActivity] = useState(t('正在检查后台 Agent'))
+  const [activity, setActivity] = useState('正在检查后台 Agent')
   const [frontend, setFrontend] = useState({ label: 'Realtime Agent' })
   const [modelStatus, setModelStatus] = useState(() => realtimeModelStatus())
   const videoCallSupported = !compactVoiceControl
@@ -441,7 +443,8 @@ export default function App() {
         const backendEnabled = backendPayload.enabled !== false && Boolean(
           backendPayload.kind || backendPayload.protocol,
         )
-        const label = payload.backend?.label || payload.backend?.kind || 'Agent'
+        const label = backendPayload.enabled === false ? '仅前台聊天'
+          : backendPayload.label || backendPayload.kind || 'Agent'
         setFrontend({
           label: payload.realtimeLabel || payload.realtimeProvider || 'Realtime Agent',
         })
@@ -460,7 +463,7 @@ export default function App() {
           error: backendPayload.error || '',
           url: payload.backend?.uiPath || payload.backend?.baseUrl || '',
         })
-        setActivity(response.ok ? t('Gateway 已连接') : t('能力服务尚未连接'))
+        setActivity(response.ok ? 'Gateway 已连接' : '能力服务尚未连接')
         if (desktopOrbMode) {
           const backendSettled = !backendEnabled || [
             'ready',
@@ -472,7 +475,7 @@ export default function App() {
       .catch(() => {
         if (cancelled) return
         setGatewayRuntime('failed')
-        setActivity(t('qwen-audio-agent Gateway 尚未连接'))
+        setActivity('qwen-audio-agent Gateway 尚未连接')
         if (desktopOrbMode) refreshTimer = setTimeout(refresh, 1000)
       })
     refresh()
@@ -521,10 +524,10 @@ export default function App() {
       currentTurnId.current = event.turnId || ''
       activeVoiceResponse.current = ''
       stickToBottom.current = true
-      setActivity(t('正在听你说'))
+      setActivity('正在听你说')
     }
     if (event.type === 'gateway.disconnected') {
-      setActivity(t('qwen-audio-agent Gateway 已断开，正在重连'))
+      setActivity('qwen-audio-agent Gateway 已断开，正在重连')
       setAgentTasks(items => items.map(task => (
         [
           'queued',
@@ -579,7 +582,7 @@ export default function App() {
     if (event.type === 'voice.deactivated') {
       setVoiceEnabled(false)
       setWaitingForVoice(false)
-      setActivity(t('{holder}正在使用语音', { holder: frontendLabel(event.holder) }))
+      setActivity({ key: '{holder}正在使用语音', params: { holder: frontendLabel(event.holder) } })
     }
     if (
       event.type === 'voice.ownership'
@@ -588,15 +591,15 @@ export default function App() {
     ) {
       setVoiceEnabled(false)
       setWaitingForVoice(false)
-      setActivity(t('{holder}正在使用语音', { holder: frontendLabel(event.holder) }))
+      setActivity({ key: '{holder}正在使用语音', params: { holder: frontendLabel(event.holder) } })
     }
     if (event.type === 'voice.ownership' && event.state === 'available') {
       if (shouldClaimReleasedVoice(event, waitingForVoice)) {
         setWaitingForVoice(false)
         setVoiceEnabled(true)
-        setActivity(t('正在接入语音'))
+        setActivity('正在接入语音')
       } else if (!voiceEnabled) {
-        setActivity(t('待命'))
+        setActivity('待命')
       }
     }
     if (event.type === 'voice.state') {
@@ -605,12 +608,12 @@ export default function App() {
         && event.turnId !== currentTurnId.current
         && event.origin === 'model'
       ) return
-      if (event.state === 'listening') setActivity(t('正在听你说'))
+      if (event.state === 'listening') setActivity('正在听你说')
       if (event.state === 'processing' && !agentTurnIds.current.has(currentTurnId.current)) {
-        setActivity(t('正在处理'))
+        setActivity('正在处理')
       }
       if (event.state === 'idle' && !agentTurnIds.current.has(currentTurnId.current)) {
-        setActivity(t('待命'))
+        setActivity('待命')
       }
     }
     if (event.type === 'transcript.delta' && event.role === 'user') {
@@ -634,7 +637,7 @@ export default function App() {
         event.turnId === currentTurnId.current
         && !agentTurnIds.current.has(event.turnId)
       ) {
-        setActivity(t('正在回复'))
+        setActivity('正在回复')
       }
     }
     if (event.type === 'transcript.delta' && event.role === 'assistant') updateVoiceMessage(event)
@@ -660,7 +663,7 @@ export default function App() {
       const task = event.task
       if (task.turnId) agentTurnIds.current.add(task.turnId)
       if (!task.turnId || task.turnId === currentTurnId.current) {
-        setActivity(t('正在处理'))
+        setActivity('正在处理')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -673,7 +676,7 @@ export default function App() {
       const task = event.task
       if (task.turnId) agentTurnIds.current.add(task.turnId)
       if (!task.turnId || task.turnId === currentTurnId.current) {
-        setActivity(t('正在处理'))
+        setActivity('正在处理')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -698,7 +701,7 @@ export default function App() {
     if (event.type === 'task.progress') {
       const progress = event.task
       if (!progress.turnId || progress.turnId === currentTurnId.current) {
-        setActivity(t('正在处理 · {seconds} 秒', { seconds: Math.round(progress.elapsedMs / 1000) }))
+        setActivity({ key: '正在处理 · {seconds} 秒', params: { seconds: Math.round(progress.elapsedMs / 1000) } })
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -719,7 +722,7 @@ export default function App() {
     if (event.type === 'task.delegated') {
       const task = event.task
       if (!task.turnId || task.turnId === currentTurnId.current) {
-        setActivity(t('进行中'))
+        setActivity('进行中')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -735,8 +738,8 @@ export default function App() {
       const task = event.task
       if (!task.turnId || task.turnId === currentTurnId.current) {
         setActivity(event.type === 'task.finalizing'
-          ? t('正在整理项目结果')
-          : t('正在取消'))
+          ? '正在整理项目结果'
+          : '正在取消')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -751,9 +754,9 @@ export default function App() {
     ) {
       const task = event.task
       if (event.type === 'task.permission.requested') {
-        setActivity(t('等待你的确认'))
+        setActivity('等待你的确认')
       } else {
-        setActivity(t('正在继续处理'))
+        setActivity('正在继续处理')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -766,7 +769,7 @@ export default function App() {
       const completed = event.task
       if (completed.turnId) agentTurnIds.current.delete(completed.turnId)
       if (!completed.turnId || completed.turnId === currentTurnId.current) {
-        setActivity(t('正在准备回复'))
+        setActivity('正在准备回复')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -785,7 +788,7 @@ export default function App() {
       const failed = event.task
       if (failed.turnId) agentTurnIds.current.delete(failed.turnId)
       if (!failed.turnId || failed.turnId === currentTurnId.current) {
-        setActivity(t('后台失败：{error}', { error: failed.error }))
+        setActivity({ key: '后台失败：{error}', params: { error: failed.error } })
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -798,7 +801,7 @@ export default function App() {
       const cancelled = event.task
       if (cancelled.turnId) agentTurnIds.current.delete(cancelled.turnId)
       if (!cancelled.turnId || cancelled.turnId === currentTurnId.current) {
-        setActivity(t('已取消'))
+        setActivity('已取消')
       }
       setAgentTasks(items => upsertTask(
         items,
@@ -813,12 +816,12 @@ export default function App() {
           cancelled.id,
           'cancelled',
         ))
-        setActivity(current => current === t('已取消') ? t('待命') : current)
+        setActivity(current => current === '已取消' ? '待命' : current)
         taskDismissTimers.current.delete(cancelled.id)
       }, 3000))
     }
     if (event.type === 'transcript.final' && event.role === 'assistant') {
-      if (event.turnId === currentTurnId.current) setActivity(t('待命'))
+      if (event.turnId === currentTurnId.current) setActivity('待命')
       const presentedTaskIds = new Set(
         event.taskIds?.length ? event.taskIds : [event.taskId].filter(Boolean),
       )
@@ -841,7 +844,7 @@ export default function App() {
   // Keep the microphone alive while the desktop orb is hidden and the wake
   // word is enabled, even if the user has muted the realtime conversation.
   // Microphone mute leaves output playback active; wake-word detection still
-  // needs a live input stream to resume on "你好千问" while hidden.
+  // needs a live input stream to resume when the wake word is detected while hidden.
   const voiceEnabledForWakeWord = (
     desktopOrbMode
     && desktopLifecycle === 'hidden'
@@ -904,9 +907,7 @@ export default function App() {
     backend: desktopBackendRuntime(backend),
   })
   const desktopHasWorkingTasks = desktopOrbMode && desktopTasksWorking(agentTasks)
-  // 统一视觉状态仲裁：生命周期 → 异常 → 对话态 → 后台态。
-  // 后台工作态仅在桌面悬浮球展示；等待授权由播报和任务卡片承载，
-  // 不占用 Agent 动画状态。WebUI 也由任务卡片承载同类信息。
+  // 표시 우선순위는 수명 주기, 오류, 대화, 백그라운드 작업 순이다. 백그라운드 상태는 데스크톱 플로팅 버튼에 표시한다. 권한 요청은 애니메이션 대신 안내와 작업 카드에 표시하며, 웹에서도 같은 정보를 카드에 표시한다.
   const orbVisualState = resolveOrbVisualState({
     lifecycle: desktopLifecycle,
     runtimeState: desktopOrbMode ? desktopRuntime.overall : null,
@@ -1018,11 +1019,11 @@ export default function App() {
         // explicit sleep. Mirror that authoritative surface transition so a
         // later wake cannot render the panel inside the compact orb window.
         setDesktopSurfaceMode('orb')
-        setActivity(t('已隐藏'))
+        setActivity('已隐藏')
       }
-      if (lifecycle.state === 'waking') setActivity(t('正在显示悬浮球'))
+      if (lifecycle.state === 'waking') setActivity('正在显示悬浮球')
       if (lifecycle.state === 'active' && lifecycle.reason === 'ready') {
-        setActivity(t('待命'))
+        setActivity('待命')
         noteInteraction()
       }
     }
@@ -1052,7 +1053,7 @@ export default function App() {
     voice.connectionState,
   ])
 
-  // 快捷键/托盘唤起恢复 Gateway presence；Realtime 连接在休眠期间保持。
+  // 단축키나 트레이로 깨우면 게이트웨이의 접속 상태를 복구한다. 실시간 연결은 절전 중에도 유지된다.
   const wakeGateway = voice.wake
   useEffect(() => {
     if (!desktopOrbMode || desktopLifecycle !== 'waking') return
@@ -1118,14 +1119,14 @@ export default function App() {
     activeVoiceResponse.current = ''
     responseTurnMap.current.clear()
     agentTurnIds.current.clear()
-    setActivity(t('已创建新会话'))
+    setActivity('已创建新会话')
   }
 
   const enableVoice = () => {
     if (!voice.activateAudio()) return
     if (voice.ownership.state === 'busy') {
       setWaitingForVoice(true)
-      setActivity(t('等待{holder}释放语音', { holder: ownershipLabel || t('其他入口') }))
+      setActivity({ key: '等待{holder}释放语音', params: { holder: ownershipLabel || '其他入口' } })
       return
     }
     setWaitingForVoice(false)
@@ -1138,7 +1139,7 @@ export default function App() {
   const disableVoice = () => {
     setWaitingForVoice(false)
     setVoiceEnabled(false)
-    setActivity(t('待命'))
+    setActivity('待命')
   }
 
   const sendComposerInput = parts => {
@@ -1216,7 +1217,7 @@ export default function App() {
           || (orbVisualState === 'idle' && authorizationTask
             ? taskDetail(authorizationTask)
             : orbVisualState === 'occupied' && ownershipLabel
-              ? t('{holder}正在使用语音', { holder: ownershipLabel })
+              ? t('{holder}正在使用语音', { holder: t(ownershipLabel) })
               : labelFor(orbVisualState))
         }
         onPointerEnter={() => triggerSpriteAnimation('hover')}
@@ -1408,16 +1409,16 @@ export default function App() {
     desktopOrbMode ? ' desktop-conversation-panel' : ''
   }`}>
     <header>
-      <div className="brand"><span>V</span><div>qwen-audio-agent<small>REALTIME VOICE · LIVE</small></div></div>
+      <div className="brand"><span>V</span><div>qwen-audio-agent<small>{t('实时语音')}</small></div></div>
       <a
         className="backend"
         href={backend.url || undefined}
         target="_blank"
         rel="noreferrer"
-        title={backend.url ? t('打开 {label}', { label: backend.label }) : backend.label}
+        title={backend.url ? t('打开 {label}', { label: t(backend.label) }) : t(backend.label)}
       >
         <i className={backend.ready ? 'ready' : ''} />
-        {backend.label}
+        {t(backend.label)}
       </a>
       <div
         className="model-status"
@@ -1431,8 +1432,22 @@ export default function App() {
       <div className="status">
         <i className={orbVisualState} /><span>{labelFor(orbVisualState)}</span>
       </div>
-      {/* 资料库入口只在 web 模式给：桌面悬浮球的 header 已经紧到把「新会话」
-          压成一个「＋」，再塞一个文字按钮会挤掉语音按钮 */}
+      {/* 데스크톱 패널에서는 음성 버튼을 놓을 공간을 확보하기 위해 자료실을 숨긴다. */}
+      {!desktopOrbMode && <select
+        className="language-select"
+        value={webLanguagePreference()}
+        title={t('界面语言')}
+        aria-label={t('界面语言')}
+        onChange={event => {
+          setWebLanguagePreference(event.target.value)
+          setLanguageRevision(value => value + 1)
+        }}
+      >
+        <option value="">{t('跟随浏览器')}</option>
+        <option value="ko" lang="ko">한국어</option>
+        <option value="en" lang="en">English</option>
+        <option value="zh-CN" lang="zh-CN">简体中文</option>
+      </select>}
       {!desktopOrbMode && (
         <button
           className={`ghost${showKnowledgeLibrary ? ' active' : ''}`}
@@ -1498,9 +1513,9 @@ export default function App() {
         >
           <span />
         </button>
-        <p>VOICE FRONTEND</p>
+        <p>{t('语音助手')}</p>
         <h1>{t('你说，我来调度。')}</h1>
-        <small>{voice.error || activity}</small>
+        <small>{voice.error || activityLabel(activity)}</small>
       </div>
 
       <div

@@ -3,8 +3,8 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
-// 后台 Agent 连的是 /mcp/backend —— 完整工具面。
-// 前台连 /mcp/frontend 只拿到白名单子集，两者是同一份 executor 的两个入口。
+// 백엔드 에이전트는 /mcp/backend에서 전체 도구를 사용한다. 프런트엔드는 /mcp/frontend에서 허용 목록의 일부만 받는다. 두 경로 모두 같은
+// executor를 사용한다.
 export class ServiceMcpTools {
   constructor({
     origin = 'http://127.0.0.1:3110',
@@ -26,9 +26,8 @@ export class ServiceMcpTools {
         title: tool.title,
         description: tool.description,
         inputSchema: tool.inputSchema,
-        // annotations 要带上来：executor 里 monetaryHint / destructiveHint
-        // 决定这个动作要不要走 auth_required。丢了它，Agent 就分不出
-        // 「查订单」和「退款」的区别。
+        // `annotations`를 포함해야 합니다: `executor` 내의 `monetaryHint`/`destructiveHint`가 이 액션이
+        // `auth_required`를 거쳐야 하는지 여부를 결정합니다. 이를 잃어버리면 Agent는 「주문 조회」와「환불」을 구분할 수 없습니다.
         annotations: tool.annotations,
       })))
     }
@@ -81,9 +80,8 @@ export class ServiceMcpTools {
       .map(part => part.text)
       .join('\n')
       .trim()
-    // 【工具的业务拒绝不是异常】「超出退货时限」「订单不是 pending」这些
-    // 都通过 isError=false + 文本返回，Agent 要读懂并转告客户。
-    // 只有真正的执行失败才 isError=true。
+    // 도구 비즈니스 거부 (예: "환불 기한 초과", "주문이 pending 아님")는 예외가 아닙니다. `isError=false`와 텍스트 반환을 통해 에이전트가
+    // 이를 이해하고 고객에게 전달할 수 있도록 합니다. 실제 실행 실패만 `isError=true`로 처리합니다.
     if (output.isError) throw new Error(content || `Customer service tool ${name} failed`)
     return {
       content: content || '操作已完成',

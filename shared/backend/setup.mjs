@@ -21,8 +21,8 @@ function clean(value) {
   return String(value || '').trim()
 }
 
-// Windows 上 .cmd/.bat 必须经 cmd.exe 执行；cmd.exe 会在第一个空格处截断未加
-// 引号的命令路径（如 C:\Program Files\nodejs\npm.cmd）。
+// Windows의 .cmd 및 .bat는 cmd.exe로 실행해야 한다. C:\Program Files\nodejs\npm.cmd처럼 따옴표가 없는 경로는
+// cmd.exe가 첫 공백에서 자른다.
 function windowsShellCommand(command, platform) {
   const value = String(command || '')
   return platform === 'win32' && /\s/.test(value) && !/^".*"$/.test(value)
@@ -86,8 +86,7 @@ export function findExecutable(command, {
         : resolve(`${value}${suffix}`)
       if (executableFile(candidate, platform)) return candidate
     }
-    // PATH 条目本身可能就是目标文件（如 C:\tools\nodejs\npm.cmd），
-    // 此时不需要再拼接命令名。
+    // C:\tools\nodejs\npm.cmd처럼 PATH 항목이 대상 실행 파일 자체일 수 있다. 이때는 명령 이름을 다시 붙이지 않는다.
     if (directory && !hasPath) {
       const base = win32.basename(directory).toLowerCase()
       const sought = value.toLowerCase()
@@ -265,8 +264,8 @@ function inspectAdapter(spec, env, find) {
   if (!spec.adapterCommand) {
     return { ready: true, source: spec.integration }
   }
-  // 桌面版（QWEN_AUDIO_AGENT_DESKTOP_INSTALLED_ONLY）运行时禁止 npx
-  // 按需回退，检测口径必须与之一致，只认已安装的 Adapter。
+  // 데스크톱 실행 환경(QWEN_AUDIO_AGENT_DESKTOP_INSTALLED_ONLY)은 npx를 통한 즉시 설치를 허용하지 않으므로 설치된 Adapter만
+  // 탐지한다.
   const installedOnly = clean(env.QWEN_AUDIO_AGENT_DESKTOP_INSTALLED_ONLY) === '1'
   const runtime = clean(
     env[spec.adapterRuntimeEnvironment] || 'auto',
@@ -388,7 +387,7 @@ function inspectBackend(id, {
     && Boolean(clean(env.QWEN_AUDIO_AGENT_BACKEND_MODEL))
     && clean(env.QWEN_AUDIO_AGENT_BACKEND_MODEL).toLowerCase() !== 'auto'
   )
-  // 桌面版运行时不做 npx 自动部署，检测同样关闭 managed 回退分支。
+  // 데스크톱 실행 환경은 npx로 자동 설치하지 않으므로 탐지할 때도 managed 대체 경로를 사용하지 않는다.
   const installedOnly = clean(env.QWEN_AUDIO_AGENT_DESKTOP_INSTALLED_ONLY) === '1'
   let backend = explicitRuntime(id, env, find)
   if (!backend) {

@@ -561,7 +561,7 @@ for (const scenario of ['unknown-tool', 'invalid-json', 'missing-approval']) {
     assert.equal(toolCalls, scenario === 'missing-approval' ? 1 : 0)
     assert.equal(executor.suspended.size, 0)
     assert.equal(executor.activeRuns.size, 0)
-    // SDK 发布的是 AgentEvent 的 protobuf 包装，而不是裸 status 对象。
+    // SDK는 AgentEvent의 protobuf 패키지를 발행하며, 원시 상태 객체를 직접 발행하지 않습니다.
     assert.ok(JSON.stringify(events).includes(`"state":${TaskState.TASK_STATE_FAILED}`))
     const error = scenario === 'unknown-tool' ? /selected unknown tool/
       : scenario === 'invalid-json' ? /Invalid arguments/ : /Missing structured approval/

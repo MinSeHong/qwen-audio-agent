@@ -1,11 +1,11 @@
-// 资料摘要器 —— 让前端知道「这份文件大概是什么」。
+// 자료 요약기 — 프론트엔드가 이 파일이 대략 어떤 내용인지 알 수 있게 합니다.
 //
-// 它不是检索引擎。产出只有三样：一句话说明这文件是什么、一个像样的标题、
-// 一级章节标题清单。够前端在派活时把话说清楚就行：
-//   「去查《信用卡业务手册》的『年费规则』一节」 ← 章节标题是这里来的
-// 剩下的检索、定位、读原文，全部由后端拿着路径自己做。
+// 이것은 검색 엔진이 아닙니다. 생성물은 세 가지로만 구성됩니다: 이 파일에 대한 한 줄 설명, 적절한 제목, 그리고 1 차 장 목록입니다. 프론트엔드가 작업을
+// 분배할 때 명확하게 전달할 수 있으면 충분합니다.
+//   "'신용카드 업무 매뉴얼'의 '연비 규칙' 섹션을 조회하라' ← 섹션 제목은 여기서 유래함. 나머지 검색, 위치 지정, 원문 읽기는 모두 백엔드가 경로를 받아 직접
+// 처리한다.
 //
-// 与会话摘要一致的纪律：失败静默、只读头部、逐条校验后才落盘。
+// 세션 요약과 일치하는 규칙: 실패 시 침묵, 헤더만 읽기, 각 항목을 개별적으로 검증한 후 디스크에 기록.
 
 import { containsSensitiveContent } from '../../../core/sensitive-content.mjs'
 import { KNOWLEDGE_LIMITS } from './library.mjs'
@@ -46,8 +46,7 @@ export class KnowledgeSummariser {
     return typeof this.llmCall === 'function' && Boolean(this.library)
   }
 
-  // 导入后调用。失败只是没有摘要，资料本身已经落盘、路径已经可用 ——
-  // 所以这里永不抛错。
+  // Import 후 호출. 실패는 요약이 없는 것뿐이며, 데이터 자체는 디스크에 저장되고 경로는 이미 사용 가능하므로 여기서는 절대 예외를 던지지 않음.
   maybeRun({ ownerId, id }) {
     if (!this.enabled()) return null
     const entry = this.library.get(ownerId, id)
@@ -94,8 +93,8 @@ export class KnowledgeSummariser {
     const title = String(parsed?.title || '').trim()
     const gist = String(parsed?.gist || '').trim()
     const sections = Array.isArray(parsed?.sections) ? parsed.sections : []
-    // 资料本体不过敏感闸门（手册里写「重置密码流程」是正常的），但摘要是模型
-    // 产出的自由文本，可能把示例凭据抄进来，这里仍然要挡一道。
+    // 자본 본문은 민감 게이트웨이만 통과하면 되지만(수술서에 '비밀번호 재설정 프로세스'가 정상이라고 명시되어 있음), 요약은 모델이 생성한 자유 텍스트라 예시 인증
+    // 정보를 그대로 복사할 수 있으므로, 여기에서도 한 번 더 걸러야 합니다.
     if (containsSensitiveContent(`${title}\n${gist}\n${sections.join('\n')}`)) {
       this.audit?.record({ op: 'skip', ownerId, reason: 'sensitive_summary' })
       return null
@@ -123,7 +122,7 @@ export class KnowledgeSummariser {
     return updated
   }
 
-  // 补齐历史欠账：进程重启前导入但没来得及摘要的资料。
+  // 과거 미처리 데이터 복구: 프로세스 재시작 전에 가져오되 요약하지 못한 자료.
   async catchUp({ ownerId }) {
     if (!this.enabled()) return []
     const done = []

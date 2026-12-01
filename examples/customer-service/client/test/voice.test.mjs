@@ -8,17 +8,16 @@ import {
   resample,
 } from '../voice.mjs'
 
-// 语音通道的单测。【为什么值得测】音频出问题的表现全是"听起来不对"，
-// 没有异常、没有日志 —— 变调、爆音、两个声音叠着，每一种都要靠人对着
-// 浏览器听才能发现。把编解码、重采样、排队时序这三样搬到 Node 里跑，
-// 至少能保证不是这些地方错的。
+// 음성 채널의 단위 테스트. [왜 테스트가 필요한가] 오디오 문제는 모두 '잘못 들리는' 현상일 뿐, 예외나 로그는 없습니다 — 변조, 크랙링, 두 개의 음이 겹치는
+// 경우 등 모든 오류를 사람이 브라우저에서 직접 들어야만 발견할 수 있습니다. 인코딩/디코딩, 리샘플링, 큐잉 순서를 Node에서 실행함으로써 적어도 이 세 가지가
+// 틀리지 않았음을 보장합니다.
 
-// AudioContext 在 Node 里不存在，所以这里造一个只记账的假货：
-// 它不发声，但把每个 source 的起播时刻记下来，排队顺序就能被断言。
+// AudioContext는 Node 환경에 존재하지 않으므로, 여기서는 소스 시작/종료 시점을 기록하는 데만 쓰는 가짜 AudioContext를 만듭니다: 실제
+// 음파를 내지 않지만 각 소스의 재생 시작 순서를 추적하여 순서 검증이 가능합니다.
 function fakeContext({ currentTime = 0, sampleRate = 48_000 } = {}) {
   const started = []
-  // 真实浏览器里 source.stop() 会触发 onended，假货不会 —— 所以把 source
-  // 存下来，让测试自己决定什么时候"播完"。
+  // 실제 브라우저에서는 source.stop()가 onended를 트리거하지만 가짜는 그렇지 않습니다 — 따라서 source를 저장해두고 테스트가 스스로 '재생 완료'
+  // 시점을 결정하게 합니다.
   const sources = []
   const context = {
     currentTime,
@@ -71,15 +70,15 @@ test('PCM16 编解码往返后波形基本不变', () => {
   const output = decodePcm(pcmBase64(input))
   assert.equal(output.length, input.length)
   for (const [index, sample] of input.entries()) {
-    // int16 量化误差上限约 1/32768。
+    // int16 양자화 오차의 상한은 약 1/32768 입니다.
     assert.ok(Math.abs(output[index] - sample) < 0.0001,
       `第 ${index} 个样本偏差过大：${output[index]} vs ${sample}`)
   }
 })
 
 test('超出 [-1,1] 的样本被夹住而不是溢出回绕', () => {
-  // 【这条守着一个听起来像"变大声"其实是爆音的 bug】
-  // 不夹的话 1.2 * 0x7fff 溢出成负数，波形上下翻转 —— 耳朵听到的是撕裂音。
+  // [이 규칙은 '음량이 커졌다'는 착각으로 이어지는 크랙링(buzzing) 버그를 막습니다.] 클립을 사용하지 않으면 1.2 * 0x7fff가 음수로 오버플로우되어
+  // 파형이 반전됩니다 — 귀에는 찢어지는 소리로 들립니다.
   const output = decodePcm(pcmBase64(new Float32Array([1.8, -1.8])))
   assert.ok(output[0] > 0.99, `正向溢出没被夹住：${output[0]}`)
   assert.ok(output[1] < -0.99, `负向溢出没被夹住：${output[1]}`)
@@ -89,23 +88,23 @@ test('重采样按比例改变长度，同采样率时原样返回', () => {
   const input = new Float32Array(480)
   assert.equal(resample(input, 48_000, 16_000).length, 160)
   assert.equal(resample(input, 16_000, 48_000).length, 1440)
-  // 同率必须返回同一个对象：每帧都拷一份在 43ms 一次的回调里是白烧 CPU。
+  // 동일한 샘플링 레이트에서는 반드시 동일한 객체를 반환해야 합니다: 43ms 간격의 콜백에서 매 프레임마다 복사하면 CPU를 헛되게 소모합니다.
   assert.equal(resample(input, 16_000, 16_000), input)
 })
 
 test('下行音频依次排队，后一片接在前一片结束处', () => {
   const context = fakeContext({ currentTime: 1 })
   const queue = createPlaybackQueue({ contextFactory: () => context })
-  const chunk = pcmBase64(new Float32Array(2_400)) // 24k 采样率下正好 0.1 秒
+  const chunk = pcmBase64(new Float32Array(2_400)) // 24k 샘플링 레이트에서 정확히 0.1초
 
   const first = queue.play(chunk, 24_000)
   const second = queue.play(chunk, 24_000)
 
-  // 第一片要留出安全余量，否则赶不上 currentTime 会被静默丢掉。
+  // 첫 번째 조각에는 안전 마진을 남겨야 한다. 그렇지 않으면 currentTime를 따라가지 못해 소리가 잘려나갈 수 있다.
   assert.ok(first.start > 1, `第一片起播时刻应大于 currentTime：${first.start}`)
   assert.ok(Math.abs(first.end - (first.start + 0.1)) < 1e-9)
-  // 【关键】第二片必须接在第一片之后。都从 currentTime 起播的话，
-  // 一句话的几十片会叠成一团噪声。
+  // [중요] 두 번째 조각은 반드시 첫 번째 조각 이후에 연결되어야 한다. 모두 currentTime에서 재생을 시작한다면 한 구절의 여러 조각들이 겹쳐서 하나의 큰
+  // 잡음으로 들릴 것이다.
   assert.equal(second.start, first.end)
 })
 
@@ -119,14 +118,14 @@ test('打断会停掉全部在播的源并把游标清零', () => {
 
   queue.stop()
   assert.equal(queue.playing, false)
-  // 游标清零之后，下一句才会立刻开口而不是排在被打断那句的后面等 0.2 秒。
+  // 커서를 초기화해야 다음 문장이 중단된 문장 뒤에서 0.2초를 기다리지 않고 바로 재생된다.
   const next = queue.play(chunk, 24_000)
   assert.ok(next.start < 0.1, `打断后下一句起播太晚：${next.start}`)
 })
 
 test('suspended 的 AudioContext 会被叫醒', () => {
-  // 浏览器的自动播放策略会把非用户手势里创建的 context 挂成 suspended，
-  // 表现是"一切正常但没有声音"。
+  // 브라우저의 자동 재생 정책은 사용자 제스처가 아닌 곳에서 생성된 컨텍스트를 suspended 상태로 걸고, 그 결과 '모든 것이 정상인데 소리가 안 나옴'과 같은
+  // 현상이 발생한다.
   const context = fakeContext()
   context.state = 'suspended'
   const queue = createPlaybackQueue({ contextFactory: () => context })
@@ -134,7 +133,7 @@ test('suspended 的 AudioContext 会被叫醒', () => {
   assert.equal(context.resumed, 1)
 })
 
-// —— 麦克风采集 ——
+// ── 마이크 수집 ──
 
 function fakeMic() {
   const context = fakeContext({ sampleRate: 48_000 })
@@ -168,12 +167,12 @@ test('采集时申请回声消除，并把 48k 重采样到目标采样率', asy
   })
   await mic.start()
 
-  // 免提通话必须开回声消除，否则模型会听见自己刚说的话并当成客户在讲。
+  // 핸즈프리 통화는 반드시 에코 제거를 켜야 한다. 그렇지 않으면 모델이 방금 말한 자신의 목소리를 듣고 고객이라고 잘못 인식하게 된다.
   assert.equal(rig.mediaDevices.calls[0].audio.echoCancellation, true)
 
   rig.feed(new Float32Array(2_400))
   assert.equal(chunks.length, 1)
-  // 48k → 16k：2400 帧变 800 帧，PCM16 是 1600 字节。
+  // 48k → 16k: 2400 프레임을 800 프레임으로 줄이고, PCM16은 1600 바이트로 감소한다.
   assert.equal(decodePcm(chunks[0]).length, 800)
 })
 
@@ -187,8 +186,8 @@ test('服务端指定的采样率会被采用', async () => {
     targetRate: 16_000,
   })
   await mic.start()
-  // voice.ready 告知 24k 时必须跟着改，否则上行是变调的话，
-  // 识别结果会莫名其妙地差 —— 而且看起来像"模型不行"。
+  // voice.ready가 24k를 알리면 반드시 이에 맞춰 변경해야 한다. 그렇지 않으면 업링크가 변조되어 인식 결과가 이상하게 나빠지고, 마치 '모델이 안 되는
+  // 것'처럼 보일 것이다.
   mic.setTargetRate(24_000)
   rig.feed(new Float32Array(2_400))
   assert.equal(decodePcm(chunks[0]).length, 1_200)
@@ -204,8 +203,8 @@ test('停止采集会关掉麦克风轨道', async () => {
   await mic.start()
   assert.equal(mic.active, true)
   mic.stop()
-  // 【必须真的 stop track】只 disconnect 节点的话浏览器标签上那个
-  // 录音红点会一直亮着，用户以为还在被录音。
+  // [track을 실제로 stop 해야 함] 단순히 노드를 disconnect 하는 것만으로는 브라우저 탭의 녹음 빨간 점이 계속 켜져 있어 사용자가 여전히 녹음
+  // 중이라고 오해하게 된다.
   assert.equal(rig.tracks[0].stopped, true)
   assert.equal(mic.active, false)
 })
@@ -271,15 +270,14 @@ test('创建采集节点失败时释放已获得的麦克风', async () => {
   assert.equal(mic.active, false)
 })
 
-// ── 播放进度回报 ─────────────────────────────────────────────
-// 【这一组守的是一条完整数据链，不是"通知网关一下"】
-// 网关把客服的转写压在 pendingTranscripts 里，等的就是 playback.started；
-// 收到才 flush，flush 里才调 conversationSync.record 落库。
-// 客户页最初漏了这三条回报，实测的表现是：客服声音正常播出，但
-// /api/conversations/:id/messages 里【一条 assistant 都没有】——
-// 页面上只看得到客户说了什么，出口审计也没有原话可审。
+// - 재생 진행 상황 보고 -
+// [이 그룹은 '게이트웨이에게 알리는 것'이 아니라 전체 데이터 경로를 지키는 것] 게이트웨이는 고객 측의 전사 결과를 pendingTranscripts에 담아
+// playback.started를 기다리고, 이를 받으면 flush를 호출하고, flush 내부에서 conversationSync.record를 호출하여 데이터를
+// 저장한다. 고객 페이지에서는 처음에 이 세 가지 피드백을 누락했는데, 실제 동작은 다음과 같음: 고객의 목소리는 정상적으로 재생되지만
+// /api/conversations/:id/messages 엔드포인트에는 [어시스턴트의 메시지가 하나도 없음] — 사용자는 고객이 무엇을 말했는지만 보게 되고, 감사
+// 로그에도 원문 기록이 없어 검증할 수 없다.
 
-// 一句话的 base64 片段，内容无所谓，只要能解出样本。
+// 한 구절의 base64 단편. 내용은 중요하지 않으며, 샘플을 복원할 수 있으면 됨.
 const CHUNK = pcmBase64(new Float32Array([0.1, -0.1, 0.2, -0.2]))
 
 function recordingQueue(context) {
@@ -329,7 +327,7 @@ test('一句话的多个音频片只回报一次 playback.started', async () => 
   queue.play(CHUNK, 24_000, 'resp-1')
   queue.play(CHUNK, 24_000, 'resp-1')
   queue.play(CHUNK, 24_000, 'resp-1')
-  // 推进音频时钟后再等定时器；只推进墙钟不能代表真正起播。
+  // 오디오 클록을 전진시킨 후 타이머를 기다림. 오직 시스템 시간을 전진시키는 것만으로는 실제 재생 시작을 보장할 수 없다.
   context.currentTime = 0.03
   await new Promise(resolve => setTimeout(resolve, 60))
   assert.deepEqual(events, [['started', 'resp-1']],
@@ -340,8 +338,8 @@ test('audio.done 之前不报 ended —— 后半句还没播', () => {
   const context = fakeContext({ currentTime: 0 })
   const { queue, events } = recordingQueue(context)
   queue.play(CHUNK, 24_000, 'resp-2')
-  // 第一片播完了，但网关还没说这句发完 —— 此时报 ended 就等于
-  // 告诉网关"客户听完了"，而后半句还在路上。
+  // 첫 번째 조각이 재생되지만 게이트웨이가 아직 '재생 완료'를 알리지 않은 상태 — 이때 ended를 보고하면 게이트웨이에게 '고객이 듣는 중이야'라고 알려주는
+  // 것이므로, 실제로는 다음 조각이 아직 전송 중인 상태가 된다.
   context.sources.at(-1).onended()
   assert.equal(events.filter(([kind]) => kind === 'ended').length, 0,
     '音频还没发完就报了 ended')
@@ -379,8 +377,8 @@ test('onended 是"已开始"的兜底 —— 后台标签页里定时器会被�
   const context = fakeContext({ currentTime: 0 })
   const { queue, events } = recordingQueue(context)
   queue.play(CHUNK, 24_000, 'resp-5')
-  // 不等定时器，直接让它播完：真实浏览器在后台标签页会把 setTimeout
-  // 拖到几秒后甚至不触发，而音频线程照常渲染完。
+  // 타이머를 기다리지 않고 재생을 완료하도록 직접 설정: 실제 브라우저에서 백그라운드 탭은 setTimeout을 수 초 뒤로 밀거나 아예 실행하지 않지만, 오디오
+  // 스레드는 정상적으로 렌더링을 끝낸다.
   context.sources.at(-1).onended()
   assert.deepEqual(events.filter(([kind]) => kind === 'started'), [['started', 'resp-5']],
     '定时器被节流时 started 就发不出去了，转写永远不落库')

@@ -1,3 +1,4 @@
+import { ui } from "./i18n.mjs"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserWebRtcConnection } from '../../../shared/gateway/webrtc-browser.mjs'
 import { gatewayFetch } from '../../../web/src/gateway-transport.js'
@@ -26,7 +27,7 @@ export default function useWebRtcVoice({ sessionId, enabled, additionalCapabilit
       onEvent(event) {
         if (connection.current !== current) return
         if (event.type === 'error') setError(event.error?.message || 'WebRTC error')
-        if (event.type === 'response.done' && event.response?.status === 'failed') setError('本次模型回复失败，请重试。')
+        if (event.type === 'response.done' && event.response?.status === 'failed') setError(ui('本次模型回复失败，请重试。'))
         if (event.type === 'qwaudio.event') {
           const item = event.event
           callbacks.current.onEvent?.(item)

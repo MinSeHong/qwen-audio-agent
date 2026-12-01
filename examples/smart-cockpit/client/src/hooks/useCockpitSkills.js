@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useCallback, useEffect, useState } from 'react'
 
 function serviceOrigin() {
@@ -35,7 +36,7 @@ export default function useCockpitSkills(cockpitId, activity) {
         }
       })
       .catch(reason => {
-        if (!disposed) setError(reason?.message || '自定义技能服务不可用')
+        if (!disposed) setError(reason?.message || ui('自定义技能服务不可用'))
       })
     return () => { disposed = true }
   }, [activity, cockpitId])

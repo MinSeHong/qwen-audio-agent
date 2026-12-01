@@ -518,7 +518,7 @@ test('derives named local ACP backends without an HTTP URL', () => {
 })
 
 test('Pi always resolves to its effective full permission mode', () => {
-  // Pi 没有权限审批机制，CLI 解析必须与健康状态一致地上报 full。
+  // Pi는 권한 승인 메커니즘이 없으므로 CLI 파싱은 건강 상태와 일관되게 full을 보고해야 합니다.
   for (const configured of [undefined, 'native', 'full']) {
     assert.deepEqual(resolveBackend({
       backend: 'pi',

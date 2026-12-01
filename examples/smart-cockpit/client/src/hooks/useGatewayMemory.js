@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { gatewayHttpUrl } from '../config/gateway'
 import { memoryDeletionChange, memoryItemsFromDocuments } from '../projections/memory-items'
@@ -24,7 +25,7 @@ export default function useGatewayMemory() {
       setError(null)
     } catch (reason) {
       if (generation !== loadGenerationRef.current) return
-      setError(reason?.message || '记忆服务不可用')
+      setError(reason?.message || ui('记忆服务不可用'))
     } finally {
       if (generation === loadGenerationRef.current) setLoading(false)
     }
@@ -51,7 +52,7 @@ export default function useGatewayMemory() {
       return true
     } catch (reason) {
       if (reason?.stale) await load()
-      setError(reason?.stale ? '记忆已更新，请重新选择要删除的条目。' : reason?.message || '删除记忆失败')
+      setError(reason?.stale ? ui('记忆已更新，请重新选择要删除的条目。') : reason?.message || ui('删除记忆失败'))
       return false
     }
   }, [documents, load])

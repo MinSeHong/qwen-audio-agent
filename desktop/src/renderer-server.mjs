@@ -243,7 +243,7 @@ async function serveSkinStatic(response, request, skinsRoot, pathname) {
   try {
     if (!(await stat(filePath)).isFile()) throw new Error('not a file')
   } catch {
-    // 皮肤资源缺失直接 404，不回退 index.html。
+    // 스킨 리소스가 없으면 index.html 대신 404를 반환한다.
     sendError(response, 404, 'not found')
     return
   }

@@ -9,9 +9,8 @@ import { supportsKnowledgeManagement } from './provider.mjs'
 export function createKnowledgeModule({ config, logger, textModelCall, audit,
   workBackend, agent, backendRuntime, taskManager, knowledgeProvider,
   knowledgeRetrievalProvider, frontendKnowledge, knowledgeRuntimeOptions } = {}) {
-  // 内置资料存储：用户导入的手册 / 规章 / 教材。资料本体保存在共享 knowledge/documents/
-  // 目录，Provider 直接读取 Markdown 片段完成基础检索；后台 Agent 只可作为复杂
-  // 文档入库时的隔离转换器。
+  // 내장 문서 저장소: 사용자가 업로드한 매뉴얼 / 규정 / 교재를 의미합니다. 실제 문서는 공유 knowledge/documents/ 디렉토리에 저장되며,
+  // Provider는 Markdown 단편을 직접 읽어서 기본 검색을 수행하고, 백엔드 Agent는 복잡한 문서 등록 시에만 격리 변환기로만 사용되도록 합니다.
   let domainLibrary = null
   let domainSummariser = null
   if (config.domainLibraryEnabled) {
@@ -30,13 +29,13 @@ export function createKnowledgeModule({ config, logger, textModelCall, audit,
       : null
   }
 
-  // 知识检索 Provider 的装配放在资料库之后，因为本机资料库可以直接作为一个
-  // Provider 使用（见 knowledge/providers/local/provider.mjs）。
+  // 지식 검색 Provider의 조립은 데이터베이스 이후에 배치됩니다. 로컬 데이터베이스는 직접적으로 Provider로 사용할 수 있기 때문입니다(참조:
+  // knowledge/providers/local/provider.mjs).
   //
-  // 优先级：宿主显式注入 > 本机资料库兜底。一个 Gateway 只挂一个 Provider ——
-  // 这是 Provider 模式的正常语义：用户配了企业知识服务说明他已有更完整的方案，
-  // 那时不该再用这个轻量实现去覆盖它。真要两者并存，宿主自己写一层把两个
-  // Provider 包起来（按 knowledgeBaseIds 路由或合并结果），那是应用层的自由。
+  // 우선순위: 호스트 명시적 주입 > 로컬 데이터베이스 백업. 하나의 Gateway는 하나의 Provider만 연결해야 합니다 — 이는 Provider 패턴의 정상적인
+  // 의미입니다. 사용자가 기업 지식 서비스를 구성했다면 이미 더 완전한 솔루션을 보유하고 있으므로, 이 경량 구현으로 이를 덮어쓸 필요는 없습니다. 두 가지를 병렬로
+  // 유지하려면 호스트가 직접 두 Provider를 감싸서 knowledgeBaseIds로 라우팅하거나 결과를 병합하는 계층을 작성해야 합니다 — 이는 애플리케이션
+  // 레벨의 자유입니다.
   const canConvertDocuments = typeof workBackend.runIsolated === 'function'
     && (backendRuntime != null || agent.describe?.()?.enabled !== false)
   const knowledgeProviderRuntime = knowledgeProvider
@@ -70,9 +69,8 @@ export function createKnowledgeModule({ config, logger, textModelCall, audit,
     },
     close: () => frontendKnowledgeRuntime?.close?.(),
     mountRoutes(app) {
-      // 资料库。入口是「给一条本机路径」而不是上传字节流 —— 这是本地服务，用户手上
-      // 本来就有文件，复制一份比经 base64 中转再落盘简单得多。web 端的按钮只要把
-      // 选中文件的路径 POST 过来即可。
+      // 데이터베이스. 진입점은 '로컬 경로 전송'이 아닌 바이트 스트림 업로드 — 이는 로컬 서비스이므로, 사용자가 이미 파일을 보유하고 있으므로 base64 변환 후
+      // 디스크에 저장하는 것보다 복사하는 것이 훨씬 간단합니다. 웹 프론트엔드 버튼은 선택된 파일의 경로를 POST하면 됩니다.
       app.get('/api/domain', async (req, res, next) => {
         if (!knowledgeLibrary) {
           res.status(404).json({ error: 'domain_library_disabled' })

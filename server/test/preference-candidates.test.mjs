@@ -44,7 +44,7 @@ test('records a first observation as tentative and not yet promotable', () => {
 test('confirms across sessions until the slot is promotable', () => {
   const { pool } = build()
   pool.observe({ ownerId: 'u1', sessionId: 's1', field: 'response_length', value: 'brief' })
-  // 同一会话内再说一次：确认次数涨，但会话数不涨
+  // 같은 세션에서 한 번 더 말하면 확인 횟수만 늘고 세션 수는 그대로다.
   pool.observe({ ownerId: 'u1', sessionId: 's1', field: 'response_length', value: 'brief' })
   let [slot] = pool.list('u1')
   assert.equal(slot.confirm, 2)
@@ -52,7 +52,7 @@ test('confirms across sessions until the slot is promotable', () => {
   assert.deepEqual(slot.missing, ['sessions'])
   assert.equal(pool.promotable('u1').length, 0)
 
-  // 换一个会话才凑齐
+  // 다른 세션에서 한 번 더 확인해야 조건을 충족한다.
   pool.observe({ ownerId: 'u1', sessionId: 's2', field: 'response_length', value: 'brief' })
   ;[slot] = pool.list('u1')
   assert.equal(slot.confirm, 3)
@@ -61,8 +61,7 @@ test('confirms across sessions until the slot is promotable', () => {
   assert.equal(pool.promotable('u1').length, 1)
 })
 
-// 枚举字段的取值空间是封闭的，观察器给出词表外的值说明分类失败，
-// 宁可丢掉这次观察也不要让脏值进槽位。
+// 열거형 필드는 정해진 값만 허용한다. 관찰기가 목록 밖의 값을 내놓으면 분류에 실패한 것이므로 해당 관찰을 버린다.
 test('rejects an out-of-vocabulary value for an enumerated field', () => {
   const { pool } = build()
   assert.equal(
@@ -86,7 +85,7 @@ test('normalises enumerated values case-insensitively', () => {
   assert.equal(slot.confirm, 2)
 })
 
-// 自由文本字段不做归一化，因为单槽 in-place 本来就不需要跨措辞合并。
+// 자유 입력 필드는 하나의 슬롯에서 바로 갱신하므로, 다른 표현을 병합하기 위한 정규화가 필요 없다.
 test('accepts free-text values for open-ended fields', () => {
   const { pool } = build()
   const slot = pool.observe({
@@ -98,8 +97,7 @@ test('accepts free-text values for open-ended fields', () => {
   assert.equal(slot.value, '中学语文老师')
 })
 
-// 「老师 → 语文老师」是同一件事变精确，确认次数必须保留，否则每次说得更细
-// 都要从头攒，永远也生效不了。
+// ‘교사’에서 ‘국어 교사’로 구체화해도 같은 직업이다. 설명이 자세해질 때마다 처음부터 확인 횟수를 쌓으면 영영 반영되지 않으므로 기존 횟수를 유지한다.
 test('refine replaces the value in place and keeps the confirm count', () => {
   const { pool } = build()
   pool.observe({ ownerId: 'u1', sessionId: 's1', field: 'occupation', value: '老师' })
@@ -139,7 +137,7 @@ test('contradiction replaces the value and restarts the confirm count', () => {
   assert.equal(pool.promotable('u1').length, 0)
 })
 
-// 观察器没给 relation 时保守处理：值相同算确认，值不同算矛盾。
+// 관찰기가 relation을 생략하면 보수적으로 처리한다. 값이 같으면 확인으로, 다르면 모순으로 본다.
 test('infers the relation from the value when none is supplied', () => {
   const { pool } = build()
   pool.observe({ ownerId: 'u1', sessionId: 's1', field: 'occupation', value: '老师' })
@@ -174,10 +172,10 @@ test('list fields keep multiple values side by side', () => {
   )
 })
 
-// FIFO 会淘汰掉反复确认过的核心项、留下偶然提过一次的，所以按强度淘汰。
+// FIFO는 반복 확인된 핵심 항목을 제외하고 우연히 한 번 언급된 항목만 남기므로, 강도 기준으로 제거합니다.
 test('evicts the weakest skill rather than the oldest one', () => {
   const { pool, advance } = build()
-  // 最早进来的 AEC 被确认两次
+  // 가장 먼저 진입한 AEC가 두 번 확인됨
   pool.observe({ ownerId: 'u1', sessionId: 's0', field: 'special_skills', value: 'AEC' })
   pool.observe({ ownerId: 'u1', sessionId: 's1', field: 'special_skills', value: 'AEC' })
   advance(DAY)
@@ -206,8 +204,8 @@ test('a rejected slot goes on the blocklist and stops accepting evidence', () =>
     null,
   )
   assert.equal(pool.promotable('u1').length, 0)
-  // 单槽字段的否决是字段级的：用户删掉「回答简短」表达的是「别猜我的回复长度」，
-  // 而不是「改猜详细」。多值字段才是取值级，见下一个用例。
+  // 단일 필드의 부정 (negation)은 필드 레벨의 것입니다: 사용자가 '답변이 간결하다'를 지운다는 것은 '내 답변 길이를 추측하지 마라'라는 뜻이지, '상세하게
+  // 추측하라'는 뜻이 아닙니다. 다중 값 필드는 취사선택 레벨입니다. 다음 예제를 참조하세요.
   assert.equal(
     pool.observe({
       ownerId: 'u1',
@@ -326,8 +324,8 @@ test('ignores unknown fields, blank values and blank owners', () => {
   assert.equal(pool.list('u1').length, 0)
 })
 
-// OpenClaw #64068 的零晋升可以静默持续数周：cron 正常跑、日志无异常，只是
-// 候选强度永远不够。diagnose 要能区分「用户确实没有稳定偏好」和「链路坏了」。
+// OpenClaw #64068의 제로 승급이 침묵하며 수 주 동안 지속될 수 있습니다: cron은 정상적으로 실행되고 로그에는 이상 징후가 없으나, 후보 강도는
+// 영원히 부족합니다. diagnose가 '사용자가 실제로 안정적인 선호도가 없다'와 '링크가 고장났다'를 구분할 수 있어야 합니다.
 test('diagnose reports per-field progress and never-observed fields', () => {
   const { pool } = build()
   const empty = pool.diagnose('u1')
@@ -372,8 +370,7 @@ test('stats counts slots by state', () => {
   assert.equal(stats.blocked, 1)
 })
 
-// 枚举字段的措辞查表得到，不由模型生成 —— 否则同一取值每次写出来都不一样，
-// 用户会以为系统学了好几条。
+// 열거형 필드의 문구는 대응표에서 가져온다. 모델이 같은 값을 매번 다르게 표현해 사용자가 여러 항목을 학습한 것으로 오해하는 일을 막는다.
 test('renderLabel looks up enumerated wording and prefixes free text', () => {
   assert.equal(renderLabel('response_length', 'brief'), '回答简短，直接说要点')
   assert.equal(renderLabel('response_length', 'detailed'), '回答详细，展开说明')
@@ -382,15 +379,15 @@ test('renderLabel looks up enumerated wording and prefixes free text', () => {
 })
 
 test('isSameFieldLabel identifies the mutually exclusive rows of one slot field', () => {
-  // 枚举字段：所有取值的措辞都算同一字段
+  // 열거형 필드: 모든 취사의 표현이 동일한 필드로 간주됩니다.
   assert.equal(isSameFieldLabel('response_length', '回答简短，直接说要点'), true)
   assert.equal(isSameFieldLabel('response_length', '回答详细，展开说明'), true)
   assert.equal(isSameFieldLabel('response_length', '职业：老师'), false)
-  // 自由文本单槽：比前缀
+  // 자유 텍스트 단일 슬롯: 접두어보다
   assert.equal(isSameFieldLabel('occupation', '职业：中学语文老师'), true)
   assert.equal(isSameFieldLabel('occupation', '职业：算法工程师'), true)
   assert.equal(isSameFieldLabel('occupation', '回答简短，直接说要点'), false)
-  // 多值字段本就允许共存，不参与替换
+  // 다중값 필드는 본래 공존이 허용되므로 치환에는 참여하지 않습니다.
   assert.equal(isSameFieldLabel('special_skills', '熟悉的领域或技术：AEC'), false)
 })
 

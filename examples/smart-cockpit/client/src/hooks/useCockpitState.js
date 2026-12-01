@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   cockpitProgressFromActivity,
@@ -68,7 +69,7 @@ export default function useCockpitState(cockpitId, { onActivity } = {}) {
         }
       })
       .catch(reason => {
-        if (!disposed) setError(reason?.message || '座舱状态服务不可用')
+        if (!disposed) setError(reason?.message || ui('座舱状态服务不可用'))
       })
 
     const events = new EventSource(eventsUrl)
@@ -104,7 +105,7 @@ export default function useCockpitState(cockpitId, { onActivity } = {}) {
       if (!disposed) setError(null)
     })
     events.addEventListener('error', () => {
-      if (!disposed) setError('座舱状态连接中断，正在重连')
+      if (!disposed) setError(ui('座舱状态连接中断，正在重连'))
     })
     return () => {
       disposed = true

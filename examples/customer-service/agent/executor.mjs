@@ -8,24 +8,24 @@ import { AgentHistory } from './agent-history.mjs'
 const MAX_AGENT_ROUNDS = 8
 const EXECUTION_RECEIPT_SCHEMA = 'qwen-audio-agent/customer-service-execution-receipt@1'
 
-// 【为什么这份 prompt 是域无关的】
-// 第一版写死成零售：「你是零售客服的后台 Agent」「查订单、查款式库存由前台处理」
-// 「工具返回『超出退货时限』『订单不是未发货状态』时……」。
-// 航空组起来之后这份 prompt 全说错了域 —— 而它的工具面是从 /mcp/backend
-// 动态拉的（service 按域挑），所以工具对、话术错，那种错最难察觉。
+// 이 프롬프트가 도메인 독립적인 이유: 첫 번째 버전은 리테일로 고정되어 있었습니다. "리테일 고객 서비스 백엔드 에이전트"라는 역할 정의, "주문 및 스타일 재고
+// 조회는 프론트엔드가 처리한다"는 규칙, 그리고 "도구 반환값이 '환기 기한 초과' 또는 '주문이 미발송 상태가 아님'일 때……"와 같은 상황별 응답 지침을
+// 포함했습니다. 항공 서비스로 확장된 후 이 프롬프트의 도메인 정보가 완전히 틀리게 되었습니다. 그러나 도구 인터페이스는 `/mcp/backend`에서 동적으로
+// 로드되므로 서비스별로 도메인을 필터링하여 호출하므로 도구는 정확합니다. 반면 프롬프트에 정의된 대화 스타일과 상황 처리 로직은 여전히 리테일에 맞춰져 있어 오류가
+// 발생했습니다. 이러한 도구와 프롬프트의 불일치는 가장 잘 감지되지 않는 오류입니다.
 //
-// 改法不是写两份，是把域特定的东西全拿掉：
+// 메서드를 두 개 작성하는 것이 아니라, 도메인 특이적인 요소들을 모두 제거합니다:
 //
-//   一、不列举具体的判定结果。第一版列了零售的四种，而航空有「已有航段执飞」
-//      「特价经济舱不可改签」「保险退款原因只认健康或天气」「金额超上限」……
-//      列不全。改成「工具返回的判定照实转达」——
-//      判定话术是工具自己写的，prompt 里再抄一遍只会不一致。
+//   1. 구체적인 판정 결과를 나열하지 않습니다. 1 번 버전에서는 소매가 4 가지로 나열되었으나, 항공은 '이미 운항 중인 구간'이 있습니다.
+//      예를 들어 “특가 일반석은 변경 불가”, “보험 환불 사유는 건강 또는 날씨만 인정”, “금액 한도 초과” 등이 있다.
+//      모든 경우를 나열하기 어렵다. 도구가 반환한 판정을 그대로 전달하도록 지침을 바꾼다.
+//      판정 안내 문구는 도구에서 작성한다. 이를 프롬프트에 다시 적으면 두 버전이 달라질 수 있다.
 //
-//   二、不列举工具名。写「取消订单、退货、改地址是两段式」会漏掉航空那五个，
-//      而漏掉的那些模型可能就不走批准链了。改成按【返回里有没有 approval_token】
-//      判断，那是所有两段式工具的共同特征。
+//   두 번째로, 도구 이름을 나열하지 않습니다. "주문 취소, 반품, 주소 변경은 두 단계"라고 쓰면 항공편의 다섯 가지를 놓치게 됩니다.
+//      누락된 모델은 승인 절차를 거치지 않을 수 있다. 이제 반환값에 approval_token이 있는지를 기준으로 판단한다.
+//      두 단계 도구들의 공통된 특징입니다.
 //
-// 剩下的域特定信息只有一个业务名字，从 CS_DOMAIN 取。
+// 도메인에 따라 달라지는 정보는 CS_DOMAIN에서 읽는 업무 이름 하나뿐이다.
 const DOMAIN_LABEL = Object.freeze({
   retail: '零售客服',
   airline: '航空客服',
@@ -76,7 +76,7 @@ export function serviceAgentPrompt(domain = process.env.CS_DOMAIN || 'retail') {
   那时说"我帮您转接人工客服"，别的情况都不要提转接。${flowPrompt(domain)}`
 }
 
-// 兼容旧引用（测试里按这个名字取）。默认域的那一份。
+// 구버전 참조 (테스트에서 이 이름으로 참조함). 기본 도메인 버전입니다.
 export const SERVICE_AGENT_PROMPT = serviceAgentPrompt()
 
 function textPart(text) {
@@ -227,12 +227,11 @@ function toolArguments(call) {
   }
 }
 
-// 【auth_required 的触发点】工具返回 needsApproval 时，把预览抛出去，
-// 由 execute() 转成 TASK_STATE_AUTH_REQUIRED 并挂起任务。
+// `auth_required`의 트리거 지점: 도구가 `needsApproval`를 반환하면, 미리보기를 노출하고 `execute()`가
+// `TASK_STATE_AUTH_REQUIRED`로 상태를 전환하여 작업을 일시 중지합니다.
 //
-// 为什么不让模型自己决定要不要问：模型可能直接编一个 token 再调一次
-// （已在 service 层实测过这条路会被令牌校验挡住），也可能干脆跳过确认
-// 直接向客户宣布「已经取消了」。改成由工具返回值驱动，模型没有选择权。
+// 모델이 확인 여부를 정하게 하면 token을 지어내 다시 호출하거나 고객에게 이미 취소했다고 말할 수 있다. 전자는 service 계층의 토큰 검사에서 차단됨을
+// 확인했다. 따라서 도구의 반환값에 따라 확인을 요청한다.
 class ApprovalNeeded extends Error {
   constructor(preview, operation, messages) {
     super('approval required')
@@ -327,8 +326,8 @@ async function runServiceAgent({ objective, model, tools, signal, onToolCall,
   const identity = context?.verifiedIdentity
   const sharedContext = identity ? `\n\nTrusted session context: the customer has ALREADY been authenticated in this SAME conversation by the official tool ${identity.method}, with arguments ${JSON.stringify(identity.arguments)}, returning user_id ${JSON.stringify(identity.userId)}. This is a continuation, not a new conversation. Do not require authentication again or act on another customer's account. This identity is NOT authorization to update data.` : ''
   const messages = initialMessages || [
-    // 【运行时取，不用模块加载时的快照】SERVICE_AGENT_PROMPT 是导入那一刻
-    // 就定下的，而测试会在导入之后改 CS_DOMAIN 来验分域。
+    // `SERVICE_AGENT_PROMPT`은 모듈이 로드될 때의 스냅샷을 사용하지 않고, 런타임에 값을 가져옵니다. `SERVICE_AGENT_PROMPT`는 모듈이
+    // import되는 순간 고정되지만, 테스트에서는 import 이후에 `CS_DOMAIN`을 변경하여 분할 도메인 검증을 수행합니다.
     { role: 'system', content: `${prompt}${sharedContext}\nWhen a required fact or a distinct policy/business choice is missing, call ask_customer. Do not use ask_customer for generic pre-write confirmation; the runtime approval preview is the confirmation for the exact write. Do not end a task with a question. A task ending is not evidence of a database update. Never claim a write succeeded without its committed tool result.` },
     ...history,
     { role: 'user', content: objective },
@@ -476,7 +475,7 @@ export class ServiceAgentExecutor {
     this.controllers = new Map()
     this.history = new AgentHistory()
     this.conversationId = null
-    // 每个 taskId 单独保存预览、原工具参数和令牌；上下文不作为授权键。
+    // 각 taskId는 미리보기, 원본 도구 파라미터 및 토큰을 개별적으로 저장합니다. 컨텍스트는 인증 키로 사용되지 않습니다.
     this.suspended = new Map()
     this.activeRuns = new Map()
     this.approvalTtlMs = approvalTtlMs
@@ -496,7 +495,7 @@ export class ServiceAgentExecutor {
     )
     let history = null
 
-    // 只允许恢复同一 taskId 的预览；自然答复必须与该预览及保存的操作比较。
+    // 동일한 `taskId`의 미리보기만 복원할 수 있습니다. 자연어 응답은 해당 미리보기 및 저장된 동작과 비교되어야 합니다.
     const pending = this.suspended.get(taskId)
     const resumed = Boolean(pending)
     if (resumed) {
@@ -505,10 +504,10 @@ export class ServiceAgentExecutor {
     }
 
     try {
-      // 【首个事件必须是 Task，但只在任务真正新建时发】
-      // 不发：客户端报 Received statusUpdate before initial 'Message'/'Task' event.
-      // 重发：客户端报 Stream ordering violation: received task in task lifecycle stream.
-      // 恢复执行时 requestContext.task 已经在流里了，这时只能发 statusUpdate。
+      // 첫 번째 이벤트는 Task여야 하지만, 실제 작업이 생성될 때만 발생한다. 발생하지 않으면: 클라이언트는 초기 'Message'/'Task' 이벤트 전에
+      // Received statusUpdate를 보고한다. 재전송 시: 클라이언트는 Stream ordering violation: received task in task
+      // lifecycle stream을 보고한다. 복구 실행 시 requestContext.task가 이미 스트림에 있으므로, 이때는 statusUpdate만 전송해야
+      // 한다.
       if (!requestContext.task) {
         eventBus.publish(AgentEvent.task({
           id: taskId,
@@ -638,7 +637,7 @@ export class ServiceAgentExecutor {
         return
       }
 
-      // 补充信息继续规划；批准后仍只提交保存的操作，模型不能改写参数或读取令牌。
+      // 추가 정보를 받아 계획을 이어 간다. 승인 후에는 저장된 작업만 제출하며 모델은 매개변수를 바꾸거나 토큰을 읽을 수 없다.
       if (resumed && pending.kind === 'customer-input') {
         if (Date.now() - pending.at >= this.approvalTtlMs) throw new Error('补充信息请求已过期，请重新发起操作。')
         if (inputResponse?.action === 'cancel') {
@@ -687,8 +686,7 @@ export class ServiceAgentExecutor {
         const output = await this.tools.call(name, { ...args, approval_token: token }, { signal: controller.signal })
         controller.signal.throwIfAborted()
         if (output.data?.needsApproval) throw new Error('批准已失效，请重新发起操作。')
-        // 继续原任务剩余步骤；模型只看已提交结果，仍看不到令牌。
-        // 下一笔写操作仍必须独立取得预览和批准。
+        // 다음 단계의 작업을 계속 진행하되, 모델은 이미 제출된 결과만 확인하고 여전히 토큰을 보지 못합니다. 다음 쓰기 작업 역시 독립적으로 미리보기와 승인을 받아야 합니다.
         const messages = pending.messages
         messages.push({ role: 'tool', tool_call_id: pending.operation.toolCallId, content: output.content })
         const finalOutput = await runServiceAgent({
@@ -708,7 +706,7 @@ export class ServiceAgentExecutor {
         return
       }
 
-      // 新任务开始规划；恢复请求已在上面按信息、审批或修改要求处理。
+      // 새 작업 계획 시작; 복원 요청이 위에서 정보, 승인 또는 수정 요구 사항에 따라 처리되었습니다.
       const output = await runServiceAgent({
         objective,
         history: history.messages(contextId),
@@ -744,7 +742,7 @@ export class ServiceAgentExecutor {
         return
       }
       if (error instanceof ApprovalNeeded) {
-        // 内部操作和客户预览分开保存，令牌不进入 A2A 文本或模型消息。
+        // 내부 작업과 고객 미리보기는 별도로 저장되며 토큰은 A2A 텍스트나 모델 메시지에 포함되지 않습니다.
         const suspendedEntry = {
           contextId,
           conversationId: this.conversationId,
@@ -766,9 +764,8 @@ export class ServiceAgentExecutor {
         }, this.approvalTtlMs)
         suspendedEntry.timer.unref?.()
         this.suspended.set(taskId, suspendedEntry)
-        // 【关键一步】TASK_STATE_AUTH_REQUIRED + 一条带预览的消息。
-        // Gateway 侧的 a2a-backend-adapter 会把它转成 auth_required 状态，
-        // prompt 取自这条消息的文本，再由前台语音念给客户。
+        // TASK_STATE_AUTH_REQUIRED와 미리보기가 포함된 메시지 하나를 보낸다. 게이트웨이의 a2a-backend-adapter가 이를
+        // auth_required 상태로 변환한다. 이 메시지의 텍스트가 prompt가 되고 프런트엔드가 고객에게 음성으로 읽어 준다.
         eventBus.publish(statusUpdate(taskId, contextId,
           TaskState.TASK_STATE_AUTH_REQUIRED, error.preview,
           { qwenAudioApprovalExpiresAt: suspendedEntry.at + this.approvalTtlMs }))

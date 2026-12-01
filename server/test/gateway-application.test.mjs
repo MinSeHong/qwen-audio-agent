@@ -1365,9 +1365,8 @@ test('API memory edits refresh only the owning live Realtime session without rec
   assert.equal(subscriptions, 0, 'closing the session must release its memory subscription')
 })
 
-// 接线契约：新增的记忆模块默认关闭，显式开启时才装配。
-// config 是模块级单例（import 时已读完 env），所以这里注入伪 config
-// 而不是改 process.env —— 后者在同一进程内无效。
+// 연결 계약: 새로 추가된 메모리 모듈은 기본적으로 비활성화되며, 명시적으로 활성화될 때만 장착됩니다. config는 모듈 단위의 싱글톤(import 시 환경 변수가
+// 이미 읽혀있으므로) 이므로, process.env를 변경하는 대신 가짜 config를 주입합니다 — 이는 같은 프로세스 내에서만 유효합니다.
 test('leaves the new memory modules unwired unless explicitly enabled', async () => {
   const app = createTestGatewayApplication({
     config: { ...config, reminderSchedulerEnabled: false },
@@ -1385,7 +1384,7 @@ test('leaves the new memory modules unwired unless explicitly enabled', async ()
   }
 })
 
-// 资料库是独立开关，而且资料本体必须落在后端读得到的目录里。
+// 데이터베이스는 독립적인 스위치이며, 실제 데이터는 백엔드가 읽을 수 있는 디렉토리에 있어야 합니다.
 test('wires the domain library on its own switch and imports a local file', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'qwaudio-domain-wire-'))
   const source = join(directory, '手册.md')
@@ -1405,11 +1404,11 @@ test('wires the domain library on its own switch and imports a local file', asyn
     const { domainLibrary } = app.services
     assert.ok(domainLibrary)
     assert.equal(app.services.knowledgeProvider.documentConverter, null)
-    // 会话摘要没开，两者互不牵连
+    // 세션 요약이 꺼져 있어, 두 가지는 서로 독립적이다.
     assert.equal(app.services.sessionDigests, null)
 
     const entry = domainLibrary.import({ ownerId: 'user_personal', sourcePath: source })
-    // 落盘位置就是交给后端的地址
+    // 저장 위치는 백엔드에게 전달할 주소입니다.
     assert.equal(entry.path, join(documents, '手册.md'))
     assert.match(readFileSync(entry.path, 'utf8'), /年费规则/)
     assert.equal(domainLibrary.list('user_personal').length, 1)
@@ -1419,9 +1418,9 @@ test('wires the domain library on its own switch and imports a local file', asyn
   }
 })
 
-// PDF / Word 走后台转换，而这条路径此前没有任何测试执行过 —— 它曾经调用一个
-// 早已不存在的 coordinator 变量，运行时必抛 ReferenceError，而全套测试照样全绿。
-// 所以这条测试要真的把 runner 跑起来，不能只断言接线。
+// PDF/Word 백그라운드 변환은 이전에 테스트되지 않은 경로입니다. 이 경로는 오래전에 사라진 coordinator 변수를 호출하여 실행 시
+// ReferenceError를 발생시켰지만, 전체 테스트는 여전히 모두 통과했습니다. 따라서 이 테스트가 실제로 runner를 구동하려면 단순한 연결만 확인하는 것이
+// 아니라 실제 동작을 검증해야 합니다.
 test('converts a PDF through the BackendPort and ingests what the backend wrote', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'qwaudio-domain-convert-'))
   const source = join(directory, 'manual.pdf')
@@ -1444,8 +1443,8 @@ test('converts a PDF through the BackendPort and ingests what the backend wrote'
     agent: disabledBackend(),
     frontendMcp: null,
     frontendOpenApi: null,
-    // 最小 BackendPort 替身：把「提取文字」做成真的写文件 —— 收录那一步是以
-    // 文件系统为准、不看后端的回话，所以只回一句话的替身过不了这条测试。
+    // 최소 BackendPort 대용: '텍스트 추출'을 실제 파일 작성으로 변경 — 수집 단계는 백엔드 응답이 아닌 파일 시스템을 기준으로 하므로, 한 줄만 반환하는
+    // 대용으로는 이 테스트를 통과할 수 없다.
     backendRuntime: {
       runIsolated: async (input, options) => {
         submitted.push({ input, options })
@@ -1471,7 +1470,7 @@ test('converts a PDF through the BackendPort and ingests what the backend wrote'
 
     await application.services.taskManager.wait(accepted.task_id)
 
-    // 关键断言：请求真的经过了 BackendPort，而不是某个具体后台实现
+    // 핵심 명제: 요청이 실제로 BackendPort를 거쳤는지, 특정 백엔드 구현을 거쳤는지를 확인하는 것입니다.
     assert.equal(submitted.length, 1)
     const [{ input, options }] = submitted
     assert.match(input.instruction, /原样写入/, '目标路径要在隔离指令里')
@@ -1480,13 +1479,13 @@ test('converts a PDF through the BackendPort and ingests what the backend wrote'
     assert.ok(options.signal, 'signal 必须透传，否则取消传不到后端')
     assert.equal(typeof options.onEvent, 'function', 'onEvent 必须透传，否则没有进度')
 
-    // 资料库面板轮询一个静默的入库作业；它不会进入自动播报队列。
+    // 자료베이스 패널은 침묵된 인보스 작업을 폴링합니다; 자동 방송 큐에 진입하지 않습니다.
     const conversion = application.services.taskManager.get(accepted.task_id)
     assert.equal(conversion.kind, 'knowledge_ingestion')
     assert.equal(conversion.notificationPolicy, 'silent')
     assert.equal(conversion.notificationStatus, 'none')
 
-    // 后端写下的文件被收录了
+    // 백엔드가 작성한 파일이 수집되었습니다.
     const [entry] = application.services.domainLibrary.list(options.ownerId)
     assert.equal(entry.path, join(documents, 'manual.md'))
     assert.match(readFileSync(entry.path, 'utf8'), /Warranty/)
@@ -1501,7 +1500,7 @@ test('keeps knowledge documents and index in shared data, independent of the wor
   assert.equal(config.domainIndexPath, join(config.dataDirectory, 'knowledge/index.json'))
 })
 
-// 会话摘要是独立开关：它不依赖偏好自更新，也不该被后者带起来。
+// 세션 요약은 독립 스위치입니다: 선호도 자동 업데이트에 의존하지 않으며, 후자에 의해 활성화되어서는 안 됩니다.
 test('wires session digests and the summariser on their own switch', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'qwaudio-digest-wire-'))
   const app = createTestGatewayApplication({
@@ -1521,10 +1520,10 @@ test('wires session digests and the summariser on their own switch', async () =>
     assert.ok(sessionDigests)
     assert.ok(sessionSummariser)
     assert.equal(sessionSummariser.enabled(), true)
-    // 偏好自更新没开，两者互不牵连
+    // 선호 자동 업데이트가 꺼져 있으면 두 기능은 서로 영향을 주지 않습니다.
     assert.equal(app.services.preferenceCandidates, null)
 
-    // 端到端：记一场会话 → 能按话题查回来
+    // 종단 간: 세션 기록 → 주제별로 조회 가능
     sessionDigests.record({
       ownerId: 'user_personal',
       sessionId: 's_a',
@@ -1535,7 +1534,7 @@ test('wires session digests and the summariser on their own switch', async () =>
     const found = sessionDigests.search({ ownerId: 'user_personal', keyword: 'LOCOMO' })
     assert.equal(found.length, 1)
     assert.equal(found[0].gist, '跑了一轮压缩评测')
-    // 必须落盘，否则重启即清零、「前几天聊的」永远答不上
+    // 반드시 디스크에 저장해야 합니다. 그렇지 않으면 재시작 시 데이터가 초기화되고, '이전에 논의한 내용'을 항상 기억하지 못하게 됩니다.
     assert.match(
       readFileSync(join(directory, 'session-digests.json'), 'utf8'),
       /LOCOMO/,
@@ -1573,11 +1572,11 @@ test('wires rolling summary and preference learning when enabled', async () => {
     assert.equal(preferenceCandidates.health().persistenceEnabled, true)
     assert.ok(preferencePromoter)
     assert.equal(preferencePromoter.enabled(), true)
-    // 观察器是槽位池的生产者；没有它整条链没有输入，晋升永远是 0
+    // Observer는 Slot Pool의 생산자입니다; 없으면 전체 체인에 입력이 없고 승급은 항상 0 입니다.
     assert.ok(profileObserver)
     assert.equal(profileObserver.enabled(), true)
 
-    // 端到端：确认 2 次且跨 2 会话 → 晋升器写入 USER.md 的观察推断段
+    // End-to-end: 확인 2회 및 2 세션 간 교차 → PROMOTER가 USER.md에 관찰 추론 단락 기록
     for (const sessionId of ['s0', 's1']) {
       preferenceCandidates.observe({
         ownerId: 'user_personal',
@@ -1593,8 +1592,8 @@ test('wires rolling summary and preference learning when enabled', async () => {
     const [document] = frontendMemoryService.list('user_personal', { scope: 'user' })
     assert.match(document.content, /## 观察推断/)
     assert.match(document.content, /- 职业：中学语文老师/)
-    // 观察区必须排在原有内容之后 —— 晋升只追加，不改写既有段落。
-    // 这里的初始文档是空模板 '# USER'，所以断言它仍在最前。
+    // 관찰 영역은 기존 내용 뒤에 배치되어야 합니다 — 승급은 추가만 하고 기존 단락을 수정하지 않습니다. 여기서 초기 문서는 빈 템플릿 '# USER' 이므로, 그것이
+    // 여전히 가장 앞에 있는지 확인합니다.
     assert.match(document.content, /^# USER/)
     assert.equal(
       document.content.indexOf('# USER') < document.content.indexOf('## 观察推断'),

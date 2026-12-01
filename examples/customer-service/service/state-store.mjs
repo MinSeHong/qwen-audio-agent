@@ -1,36 +1,33 @@
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 
-// 唯一的业务状态源。两个 MCP 面（/mcp/frontend 与 /mcp/backend）都通过
-// service.execute() 落到这里 —— 这是「同一个领域可以跨两个工具面，但只保留
-// 一份 executor 和状态源」的地基。已实测：前端面写入，后端面立刻读到。
+// 업무 상태는 여기에만 저장한다. /mcp/frontend와 /mcp/backend 모두 service.execute()를 통해 접근해 한 도메인의 executor와
+// 상태 저장소를 공유한다. 프런트엔드에서 쓴 값을 백엔드에서 곧바로 읽을 수 있음을 확인했다.
 //
-// 【为什么整份 db 常驻内存】Demo 要能反复演示，reset() 必须瞬时且彻底。
-// 落 SQLite 反而要额外处理「怎么回到初始状态」，而这里 structuredClone 一次就够。
+// 반복 시연을 위해 reset()은 즉시 전체 초기 상태를 복원해야 한다. 데이터베이스를 메모리에 두면 structuredClone 한 번으로 가능하며 SQLite에
+// 저장한다면 초기화 절차를 따로 관리해야 한다.
 
 const DOMAIN_FILES = Object.freeze({
   retail: new URL('../domains/retail/db.json', import.meta.url),
   airline: new URL('../domains/airline/db.json', import.meta.url),
 })
 
-// 【默认域由环境变量定】一个 service 进程可以同时服务两个域（按 session 分），
-// 但「没指定域时给哪个」应该跟着这一组进程的用途走 ——
-// CS_DOMAIN=airline 起的那一组，默认就该是航空。
+// 기본 도메인은 환경 변수에 의해 결정됩니다. 하나의 서비스 프로세스는 세션별로 두 개의 도메인을 동시에 지원할 수 있지만, 도메인이 지정되지 않았을 때 어느
+// 도메인을 사용할지는 해당 프로세스 그룹의 용도에 따라 결정되어야 합니다. 예를 들어 CS_DOMAIN=airline로 시작된 프로세스 그룹은 기본적으로 항공
+// 도메인을 사용해야 합니다.
 export const DEFAULT_DOMAIN = DOMAIN_FILES[process.env.CS_DOMAIN] ? process.env.CS_DOMAIN : 'retail'
 
-// 【日期要锚到「现在」，不能用文件里的绝对日期】
-// db.json 里的 deliveredAt 是写死的。写它那天 #W2094558 是「3 天前签收」，
-// 在 digital 类 7 天窗口内；一个星期之后它变成 8 天，退货测试就红了，
-// 而代码一行没改。这个 demo 会随时间腐烂。
+// 파일의 절대 날짜 대신 실행 시점의 현재 날짜를 기준으로 삼는다. db.json에 고정한 deliveredAt 때문에 #W2094558은 작성 당시 수령 후 3일로
+// digital 유형의 7일 기한 안에 있었지만 이후 8일이 되어 코드 변경 없이 반품 테스트가 실패했다.
 //
-// 对照组：实测时库里十笔已签收订单的距今天数是
+// 대조군: 실제 측정 시 데이터베이스에 저장된 10 건의 이미 수거 완료된 주문의 오늘까지 남은 일수는
 //   5 / 6 / 8 / 9 / 12 / 14 / 27 / 32 / 54 / 82
-// 写他们那天本来是 3 / 4 / 6 / 7 / 10 / 12 / 25 / 30 / 52 / 80 ——
-// 每过一天全体向后滑一天，早晚跨过 7 天、30 天这些边界。
+// 작성 당시의 경과 일수는 3, 4, 6, 7, 10, 12, 25, 30, 52, 80일이었다. 고정 날짜를 쓰면 하루가 지날 때마다 모두 하루씩 늘어 결국 7일,
+// 30일 등의 경계를 넘는다.
 //
-// 解法：在装载时把每个日期字段按「距基准日多少天」平移到今天。
-// 基准日写在 db.json 的 _anchorDate 里 —— 那是造这份数据时的「今天」。
-// 于是不管哪天跑，相对关系（哪笔在期限内、哪笔超期）都与当时一致。
+// 해결 방법: 데이터를 로드할 때 각 날짜 필드를 기준일로부터의 일수만큼 오늘로 평행 이동시킵니다. 기준일은 db.json의 _anchorDate에 기록되어 있으며,
+// 이는 해당 데이터를 생성했을 당시의 '오늘'입니다. 따라서 언제든 실행하더라도 상대적 관계(어떤 항목이 기한 내인지, 어떤 항목이 기한을 초과했는지)는 항상
+// 동일하게 유지됩니다.
 const DATE_FIELDS = Object.freeze(['placedAt', 'deliveredAt', 'shippedAt', 'bookedAt', 'date'])
 
 function shiftDates(value, offsetMs) {
@@ -44,8 +41,7 @@ function shiftDates(value, offsetMs) {
         out[key] = item
       } else {
         const shifted = new Date(parsed.getTime() + offsetMs)
-        // 只有日期的字段（航班的 date）保持 YYYY-MM-DD 形式，
-        // 否则航段指向航班的那个键会对不上。
+        // 항공편 date처럼 날짜만 담는 필드는 YYYY-MM-DD 형식을 유지해야 구간에서 항공편을 참조하는 키가 일치한다.
         out[key] = /^\d{4}-\d{2}-\d{2}$/.test(item)
           ? shifted.toISOString().slice(0, 10)
           : shifted.toISOString()
@@ -62,10 +58,9 @@ function anchorToToday(db) {
   if (!anchor) return db
   const base = new Date(anchor)
   if (Number.isNaN(base.getTime())) return db
-  // 【不取整】按整天平移会让「基准日晚些时候」的时间戳跑到未来：
-  // bookedAt 是 9-02 18:00、锚点取 9-02 零点的话，平移五天变成 9-07 18:00，
-  // 而现在是 9-06 —— 出票时间在未来，24 小时免费退票那条判定就全乱了。
-  // 锚点取「最晚的过去时间戳」并且不取整，那一笔就正好落在「刚刚」。
+  // 날짜 단위로 반올림하지 않는다. bookedAt이 9-02 18:00이고 기준이 9-02 자정이면 5일 이동한 발권 시각은 9-07 18:00이다. 현재가
+  // 9-06이라면 발권 시각이 미래가 되어 24시간 무료 환불 판정이 틀어진다. 가장 늦은 과거 시각을 기준으로 반올림 없이 옮겨 해당 발권을 방금 일어난 일로
+  // 맞춘다.
   const offset = Date.now() - base.getTime()
   if (Math.abs(offset) < 60_000) return db
   return shiftDates(db, offset)
@@ -89,16 +84,14 @@ export class ServiceStateStore {
 
   #listeners = new Map()
 
-  // 每个 sessionId 一份独立的库。Demo 里同时开两个浏览器标签演示不同场景时，
-  // 它们不该互相看见对方改的订单。
+  // 각 sessionId는 별도의 라이브러리를 갖습니다. 데모에서 두 개의 브라우저 탭을 동시에 열어서 다른 시나리오를 보여줄 때, 각 탭은 서로가 변경한 주문을 보지
+  // 않아야 합니다.
   //
-  // 【domain 缺省时不能填默认值，要沿用已有会话的域】
-  // 第一版签名是 #session(sessionId, domain = 'retail')，于是任何不传 domain
-  // 的调用（executor 里到处都是 store.mutable(sessionId)）都会被当成
-  // 「要 retail」—— 而下面那个 session.domain !== domain 的判断随即
-  // 把航空会话整个重建成零售，身份、订单改动、审计全丢。
+  // domain을 생략하면 기존 세션의 도메인을 유지한다. 이전의 #session(sessionId, domain = 'retail')은 executor의
+  // store.mutable(sessionId) 호출까지 retail 요청으로 처리했다. 그 결과 session.domain !== domain 분기가 항공 세션을
+  // 소매 세션으로 재생성해 인증, 주문 변경 내역, 감사 기록을 모두 잃었다.
   //
-  // 现在的语义：显式传 domain 才可能换域，不传就是「给我当前这个会话」。
+  // 영역(domain)을 명시적으로 전달해야만 도메인 변경이 가능하고, 전달하지 않으면 "현재 세션"을 의미합니다.
   #session(sessionId, domain) {
     const id = String(sessionId || '').trim() || 'default'
     let session = this.#sessions.get(id)
@@ -109,22 +102,19 @@ export class ServiceStateStore {
         conversationId: randomUUID(),
         domain: wanted,
         version: 0,
-        // 身份是【会话级事实】，不是任务级参数：前端核验一次，
-        // 后端派活时能直接读到，用户不会被问第二次。
+        // 본인 확인 결과는 작업 인수가 아니라 세션 상태다. 프런트엔드에서 한 번 인증하면 백엔드가 업무를 맡을 때 그대로 읽어 고객에게 다시 묻지 않는다.
         identity: { verified: false, userId: null, method: null, at: null },
         db: loadDomain(wanted),
-        // 每次工具调用一条，给 ActionLog 面板用。它是审计证据，
-        // 所以连失败的调用也要记 —— 「未核验身份就查订单」正是靠这个发现的。
+        // 각 도구 호출마다 한 줄씩 기록하여 ActionLog 패널에 사용합니다. 이는 감사 증거이므로 실패한 호출도 모두 기록해야 합니다. 예를 들어, "인증 없이 주문
+        // 조회"와 같은 문제는 이 로그를 통해 발견됩니다.
         audit: [],
-        // 工具返回给模型的【完整原文】，出口审计判「这个数字有没有出处」时用。
+        // 도구에서 모델에게 반환된 [전체 원문]은 수출 감사 시 "이 숫자가 근거가 있는가"를 판단할 때 사용한다.
         //
-        // 【为什么不能用 audit 的 summary】summary 是给界面看的动作摘要
-        // （"查看 CYR8809"、"列出 3 笔预订"），而且被截到 200 字。
-        // 审计却把它当成"工具当时返回的话"—— 于是 toolOutputs 里从来没有金额，
-        // 模型说出【任何】金额都会被判「没有出处」。实测复现：get_reservation
-        // 返回过 ￥980.00，客服说"980元"照样报违规。
+        // audit 요약는 인터페이스에 표시되는 동작의 간략한 설명("CYR8809 조회", "3 건 예약 목록")으로, 최대 200 자로 잘립니다. 반면 audit는 이를
+        // '그 시점에 도구가 반환한 내용'으로 오인합니다. 결과적으로 toolOutputs에 금액 정보가 포함되지 않았고, 모델이 '어떤' 금액을든 언급하면 '근거
+        // 없음'으로 판정됩니다. 실제 재현: get_reservation가 ￥980.00를 반환했는데도, 상담원이 "980 원"이라고 말해도 위반으로 처리됩니다.
         //
-        // 这条误报比漏报更坏：满屏红字之后没人再当真，真违规也就淹了。
+        // 이 위약은 누락을 더 나쁘다: 빨간 글자가 가득 차면 아무도 진지하게 받아들이지 않아, 실제 위반 사항이 묻히게 된다.
         toolOutputs: [],
       }
       this.#sessions.set(id, session)
@@ -140,17 +130,15 @@ export class ServiceStateStore {
       domain: session.domain,
       version: session.version,
       identity: session.identity,
-      // 【transferred 要投影出来】它一直没在 snapshot 里 ——
-      // executor 写了 session.transferred，但界面和测试都看不到。
-      // 「已转人工」是会话的终态之一：转出去之后客服不该再自行办业务，
-      // 界面上也该显示出来，否则演示时看不出转接发生了。
+      // transferred도 snapshot에 포함한다. 이전에는 executor가 session.transferred를 기록해도 UI와 테스트에서 볼 수 없었다.
+      // 상담원에게 이관한 세션은 종료 상태이므로 자동 상담은 더 진행하지 않고 화면에 이관 결과를 표시한다.
       transferred: session.transferred || null,
       db: session.db,
       audit: session.audit,
     }))
   }
 
-  // 供 executor 直接改写。返回的是活引用而不是副本 —— executor 需要就地改。
+  // Executor가 직접 수정할 수 있도록 제공함. 복사본이 아닌 활성 참조를 반환하므로 Executor는 해당 객체를 원위치에서 수정해야 함.
   mutable(sessionId, domain) {
     return this.#session(sessionId, domain)
   }
@@ -173,24 +161,21 @@ export class ServiceStateStore {
     return this.bumpVersion(sessionId)
   }
 
-  // audit 记录里刻意保留 surface（frontend / backend）：
-  // 「这个不可逆动作是从哪个面调进来的」是 §9 配置台要回答的问题，
-  // 事后从日志里推不出来，只能在调用时记下。
+  // audit 기록에서 의도적으로 surface(프론트엔드/백엔드)를 보존합니다: "이 비가역 동작은 어느 면에서 호출되었는가"는 §9 설정 대시보드에서 답변해야 할
+  // 질문이며, 로그에서 추론할 수 없으므로 호출 시점에 기록해야 합니다.
 
-  // 记下工具返回给模型的完整原文，供出口审计取证。
+  // 모델이 도구에서 반환한 전체 원문을 기록하여 수출 감사 및 증거 확보를 위해 보관합니다.
   //
-  // 【和 appendAudit 分开存】audit 的 summary 是给界面看的动作摘要、还截到
-  // 200 字；审计要的是模型真正读到的那段话。两个用途对长度和内容的要求相反，
-  // 合在一个字段里必然有一方将就 —— 而将就的那一方是审计，代价是系统性误报。
+  // appendAudit와 별도로 저장한다. audit의 summary는 화면에 표시할 작업 요약이며 길이도 제한된다.
+  // 200자. 반면 감사에는 모델이 실제로 읽은 본문이 필요하다. 길이와 내용에 대한 요구가 서로 달라 한 필드로 합치면 감사의 정확도가 떨어져 반복적으로 오탐이 발생한다.
   recordToolOutput(sessionId, content) {
     const text = String(content || '').trim()
     if (!text) return
     const session = this.#session(sessionId)
-    // 单条限长防止一次超长返回把内存吃掉；4000 字远大于任何工具的实际返回，
-    // 200 字那个上限就是审计取证失败的原因之一，这里不能再犯。
+    // 단일 항목의 최대 길이를 제한하여 한 번에 너무 긴 응답이 메모리를 소모하는 것을 방지합니다. 4,000 자는 실제 도구들이 반환하는 데이터보다 훨씬 더 큰 값입니다.
+    // 200 자의 제한은 감사 증거 수집 실패의 주요 원인 중 하나입니다. 이 점을 반드시 피해야 합니다.
     session.toolOutputs.push(text.slice(0, 4000))
-    // 只留最近这些 —— 审计判的是「这通电话里工具说过什么」，
-    // 一通电话不会有上百次工具调用。
+    // - 최근 호출 기록만 유지합니다. - 감사 대상은 "이 통화에서 어떤 도구가 사용되었는지"입니다. - 한 통의 전화에는 수백 회에 달하는 도구 호출이 발생하지 않습니다.
     while (session.toolOutputs.length > 80) session.toolOutputs.shift()
   }
 
@@ -206,8 +191,7 @@ export class ServiceStateStore {
       surface: entry.surface === 'frontend' ? 'frontend' : 'backend',
       ok: entry.ok !== false,
       summary: String(entry.summary || '').slice(0, 200),
-      // 违规标记。不阻止执行，只记录 —— 见计划 §8.4：
-      // 第 2 层的偏差要可见，而不是消灭。
+      // 위반 플래그 설정: 실행을 막지 않고 기록만 남깁니다 — 계획 §8.4 참조: 2 차 편차를 가시화하는 것이 제거하는 것보다 중요합니다.
       warning: entry.warning ? String(entry.warning).slice(0, 200) : null,
     }))
     if (session.audit.length > 200) session.audit.shift()
@@ -215,7 +199,7 @@ export class ServiceStateStore {
     return session.audit.length
   }
 
-  // 一键回到初始状态。Demo 反复演示必需。
+  // 한 번의 조작으로 초기 상태를 복원해 같은 데모를 반복할 수 있게 한다.
   reset(sessionId, domain) {
     const id = String(sessionId || '').trim() || 'default'
     const previous = this.#sessions.get(id)
@@ -225,28 +209,25 @@ export class ServiceStateStore {
     return session.version
   }
 
-  // 切换到「另一位客户」。
+  // 다른 고객으로 전환합니다.
   //
-  // 【为什么不换 sessionId 而是重绑】
-  // sessionId 在网关启动时被烘进 CS_FRONTEND_MCP_URL
-  // （见 gateway/server.mjs 里的说明：MCP 客户端用的是静态 transport.headers，
-  // 框架不按会话注入参数）。所以换 sessionId 只会换掉 WebSocket 那一侧 ——
-  // 模型的前台工具还打在原来那个会话上，它会看到「尚未核验」而客户
-  // 明明刚核验过。
+  // sessionId를 재할당하는 대신 다시 바인딩하는 이유는, gateway가 시작될 때 sessionId가 CS_FRONTEND_MCP_URL 환경변수에 고정되어
+  // 있기 때문입니다. gateway/server.mjs에서 설명하듯 MCP 클라이언트는 정적 transport.headers를 사용하므로 프레임워크가 세션에 주입된
+  // 파라미터를 따르지 않습니다. 따라서 sessionId만 변경하면 WebSocket 쪽만 바뀔 뿐, 모델의 프론트엔드 도구는 여전히 원래 세션을 유지합니다. 그 결과
+  // 고객은 이미 인증을 완료한 상태임에도 불구하고 '인증되지 않음'으로 표시됩니다.
   //
-  // 重绑的语义：同一个 sessionId 背后换一份全新的库。对模型和 MCP 完全透明。
+  // 동일한 sessionId 뒤에 완전히 새로운 데이터베이스를 연결하는 것을 의미하며, 모델과 MCP 에는 이 과정이 완전히 투명하게 적용됩니다.
   //
-  // 【它清不掉对话历史】那份在网关的 .runtime/sessions/<sessionId>/ 里，
-  // 而网关没有清空接口（只有三个 GET）。所以返回值里带 conversationRetained，
-  // 让界面能明说「模型还记得刚才聊过什么」，而不是假装换了个新客户。
+  // 대화 기록은 게이트웨이의 .runtime/sessions/<sessionId>/에 남는다. GET 엔드포인트 세 개만 있고 삭제 API는 없다. 반환값에
+  // conversationRetained를 담아 고객을 바꾸더라도 모델이 앞선 대화는 기억한다는 점을 화면에 표시한다.
   newCustomer(sessionId, domain) {
     const id = String(sessionId || '').trim() || 'default'
     const previous = this.#sessions.get(id)
     const wanted = domain || previous?.domain || DEFAULT_DOMAIN
     this.#sessions.delete(id)
     const session = this.#session(id, wanted)
-    // 序号从上一份接着走，这样界面的 SSE 能察觉到变化 ——
-    // 归零的话订阅方看到 version 变小，可能当成乱序丢弃。
+    // 번호는 이전 목록에서 계속 이어가도록 하여, 인터페이스의 SSE가 변경 사항을 감지할 수 있도록 합니다. 만약 번호를 0으로 초기화하면 구독자가 버전이 줄어든
+    // 것으로 인식하여 순서가 뒤섞인 데이터로 간주하고 이를 버릴 수 있습니다.
     session.version = (previous?.version || 0) + 1
     this.#publish(session)
     return {
@@ -276,7 +257,7 @@ export class ServiceStateStore {
       try {
         listener(payload)
       } catch {
-        // 一个订阅者抛错不该影响其它订阅者，也不该让工具调用失败。
+        // 한 구독자가 예외를 던지면 다른 구독자들에게 영향을 미치지 않아야 하며, 도메인 호출도 실패하지 않아야 합니다.
       }
     }
   }

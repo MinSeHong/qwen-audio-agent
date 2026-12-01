@@ -1,29 +1,25 @@
-// 抽取期的数据探查。给 console/extract.mjs 用，不给运行时用。
+// console/extract.mjs가 추출 단계에서 데이터를 조사할 때 사용한다. 실행 중에는 사용하지 않는다.
 //
-// 【为什么抽取需要看数据库】
-// 抽取原本是盲的：模型只看 policy 原文，不知道库里有什么。于是它会抽出
-// 落不了地的规则 —— 「家具类 30 天可退」而库里没有家具商品，
-// 「refunding 状态可取消」而库里没有这个状态。
+// 이전 추출기는 policy 원문만 읽어 데이터베이스에 어떤 값이 있는지 몰랐다. 가구 상품이 없는데 “가구는 30일 이내 반품 가능”을 추출하거나, 저장된 상태에
+// refunding이 없는데 “refunding이면 취소 가능”을 추출하는 등 실제 적용할 수 없는 규칙이 생겼다.
 //
-// 这些缺口现在靠 console/coverage.mjs 事后检出来，但那是【另一个列表】：
-// 管理员看到「待决定 15 条」和「覆盖度 3 处缺口」两份东西，得自己对应。
+// 현재 console/coverage.mjs가 누락을 사후 검출하지만 별도의 목록을 만든다. 관리자는 “결정 대기 15건”과 “커버리지 누락 3곳”을 직접 대조해야 한다.
 //
-// 【摘要与工具的分界】
-// 可探查的东西分两类：
+// 요약과 도구의 역할을 나눈다. 조회할 수 있는 데이터에는 두 종류가 있다.
 //
-//   取值域（库里 category / status / cabin 有哪些值）
-//     —— 全集很小，四个字段加起来不到二十个值。直接摘要塞进 prompt。
-//        为这个做工具是过度设计：模型要多一轮往返才拿到本来能一次给它的东西。
+//   값의 범위 (데이터베이스 내 category / status / cabin의 가능한 값들)
+//     전체 데이터셋이 매우 작아 네 가지 필드의 값 합계가 20 개를 넘지 않습니다. 따라서 직접 요약하여 프롬프트에 포함시키세요.
+//        이 도구를 만드는 것은 과잉 설계입니다: 모델은 본래 한 번에 제공해 줄 수 있는 것을 여러 차례 왕복해야만 얻게 됩니다.
 //
-//   样本分布（某类别有几笔订单落在 30 天两侧）
-//     —— 组合爆炸：类别 × 阈值 × 比较方向。不能全列，只能按需查。
-//        这一类才需要工具。
+//   샘플 분포 (어떤 카테고리가 30일 양쪽에 몇 건의 주문이 있는지)
+//     카테고리, 임계값, 비교 방향을 조합하면 경우의 수가 너무 많으므로 필요한 조합만 조회한다.
+//        이런 경우에만 도구가 필요합니다.
 //
-// 所以这个模块导出两样东西：summarize() 给摘要版，TOOLS + runTool() 给工具版。
-// 哪一版够用由对照实验决定，不靠猜。
+// 이 모듈은 두 가지 것을 내보냅니다: 요약 버전에는 `summarize()`를, 도구 버전에는 `TOOLS`와 `runTool()`를 제공합니다. 어느 버전이
+// 필요한지는 추측하지 말고 대조 실험으로 결정합니다.
 
 const FIELD_SOURCES = Object.freeze({
-  // 字段名 → 去哪些集合里找
+  // 필드 이름별로 검색할 컬렉션을 지정한다.
   category: ['products'],
   status: ['orders', 'reservations'],
   cabin: ['reservations'],
@@ -41,8 +37,7 @@ function valuesOf(db, field) {
   return [...found].sort()
 }
 
-// 「库里有没有家具商品」和「有没有客户买过家具」是两件事 ——
-// 后者才是能演示的。所以类别要看订单行里实际出现过的。
+// 저장소에 가구 상품이 있어도 실제 구매한 고객이 있어야 시연할 수 있다. 카테고리는 실제 주문 항목에 등장한 값으로 확인한다.
 function purchasedCategories(db) {
   const found = new Set()
   for (const order of db.orders || []) {
@@ -54,7 +49,7 @@ function purchasedCategories(db) {
   return [...found].sort()
 }
 
-// 某个类别下已签收订单的签收天数。判定「时限规则的边界两侧有没有样本」要用它。
+// 특정 상품 유형에서 배송을 마친 주문의 수령 후 경과 일수. 기한 규칙의 경계 양쪽에 샘플이 있는지 판단할 때 사용한다.
 function deliveredDays(db, category) {
   const now = Date.now()
   const days = []
@@ -69,7 +64,7 @@ function deliveredDays(db, category) {
   return days.sort((a, b) => a - b)
 }
 
-// ── 摘要版：一次性塞进 prompt ──
+// 요약 방식. 정보를 프롬프트에 한 번에 넣는다.
 
 export function summarize(db) {
   const lines = []
@@ -79,7 +74,7 @@ export function summarize(db) {
   }
   const purchased = purchasedCategories(db)
   if (purchased.length) {
-    // 【这一行单独列】它和 category 的差别正是「能不能演示」的差别。
+    // 이 행은 `category` 와의 차이점이 바로 "데모가 가능한지 여부"에 있습니다.
     lines.push(`有客户买过的 category: ${purchased.join('、')}`)
   }
   if (!lines.length) return ''
@@ -87,7 +82,7 @@ export function summarize(db) {
     lines.map(line => `- ${line}`).join('\n')}`
 }
 
-// ── 工具版：多轮探查 ──
+// 도구 사용 방식. 여러 차례에 걸쳐 데이터를 조사한다.
 
 export const TOOLS = Object.freeze([
   {
@@ -145,8 +140,7 @@ export function runTool(db, name, args = {}) {
     return {
       category,
       deliveredDays: days,
-      // 【把结论也给出来】只给一串天数的话，模型要自己比较，
-      // 而它算错了我们看不出来。这里直接说清分布。
+      // [결론도 함께 제공] 단순히 일수 목록만 주면 모델이 스스로 비교해야 하므로 계산 오류를 발견하기 어렵습니다. 여기서는 분포를 명시적으로 제시합니다.
       note: days.length
         ? `这个类别有 ${days.length} 笔已签收订单，签收天数：${days.join('、')}`
         : `库里没有 ${category} 类别的已签收订单`,

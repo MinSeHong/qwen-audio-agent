@@ -1,6 +1,5 @@
-// 设置页"后台 Agent"列表的行状态计算。
-// 输入是主进程附加生命周期后的检测报告，保持纯函数，浏览器渲染层与
-// Node 测试共用同一份逻辑。
+// 설정에 표시할 백엔드 에이전트의 행 상태를 계산한다.
+// 렌더러와 Node 테스트가 주 프로세스의 수명 주기 정보를 포함한 같은 탐지 결과를 사용한다.
 
 export const NONE_OPTION_ID = 'none'
 
@@ -27,7 +26,7 @@ export function backendSelectionAvailable(report, id) {
   return Boolean(state?.ready && !state.configurationRequired)
 }
 
-// 列表空间有限，把 issue 文案归并为短徽标；完整原因放进一行的 title。
+// 공간이 좁아 문제를 짧은 배지로 표시하고 전체 사유는 행의 title에 담는다.
 function shortReason(issues) {
   const text = String(issues?.[0] || '').trim()
   if (!text) return '当前不可用'
@@ -43,8 +42,8 @@ function shortReason(issues) {
   return '当前不可用'
 }
 
-// 行状态：{ id, label, ready, selectable, installable, requiresConfirmation,
-// reason, title }。installable 为 true 时渲染层在行尾显示"安装"按钮。
+// 행에는 id, label, ready, selectable, installable, requiresConfirmation, reason, title이 있다.
+// installable이면 행 끝에 설치 버튼을 표시한다.
 export function backendOptionStates(report) {
   const states = [{
     id: NONE_OPTION_ID,
@@ -71,11 +70,10 @@ export function backendOptionStates(report) {
       id: item.id,
       label: item.label || item.id,
       ready,
-      // 当前生效的配置项即使不可用也保持可选，否则列表无法呈现当前值，
-      // 用户也无法通过它改回其他选项。
+      // 현재 설정값은 사용할 수 없는 상태여도 목록에 남겨 다른 항목으로 변경할 수 있게 한다.
       selectable: ready || item.selected === true,
-      // 仅"不可用且支持一键安装"时显示安装按钮；acp 等无安装规格的
-      // 后台由 installSupport 标记 supported:false，自然不显示按钮。
+      // 현재 사용할 수 없고 자동 설치가 가능한 항목에만 설치 버튼을 표시한다.
+      // acp처럼 설치 사양이 없는 항목은 installSupport에서 supported를 false로 설정한다.
       installable: !ready && install.supported === true && install.steps?.length !== 0,
       installLabel: install.steps?.length && install.steps.every(step => step.component === 'adapter')
         ? '安装适配器'

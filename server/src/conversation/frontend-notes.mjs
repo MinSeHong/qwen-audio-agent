@@ -113,11 +113,10 @@ export class FrontendNotesStore {
     }
   }
 
-  // 桌面版与 CLI 共享同一份清单文件，读写都使用同一把跨进程锁，避免
-  // 读到 Windows 文件替换过程中的临时缺失或访问错误。锁内对比磁盘
-  // mtime，被其它实例更新过就重载。
-  // mtime 相等不代表内容相等：部分文件系统（NTFS）与快速连续写入可能
-  // 落在同一时间刻度，所以 mtime 命中时再以内容哈希兜底确认。
+  // 데스크톱 버전과 CLI는 동일한 목록 파일을 공유하며, 읽기와 쓰기를 위해 동일한 크로스 프로세스 잠금을 사용함으로써 Windows 파일 교체 과정 중 발생하는
+  // 일시적인 누락이나 접근 오류를 방지합니다. 잠금 범위 내에서 디스크의 mtime을 비교하여 다른 인스턴스에 의해 업데이트된 경우 재로딩을 수행합니다. mtime이
+  // 일치한다고 해서 반드시 내용이 같다는 보장은 없으므로, 일부 파일 시스템(예: NTFS)과 빠른 연속 쓰기 시 동일한 시간 스텍에 기록될 수 있으므로, mtime
+  // 일치 시에는 내용 해시 값을 기반으로 최종 확인을 수행합니다.
   refreshIfChanged() {
     if (!this.filePath || this.persistenceDisabled) return
     return withFileTransaction(this.filePath, () => {
@@ -146,8 +145,7 @@ export class FrontendNotesStore {
     try {
       return createHash('sha1').update(readFileSync(this.filePath)).digest('hex')
     } catch {
-      // 读不到的文件（不存在、是目录等）视为空内容；真正的读取错误由
-      // load()/persist() 的既有错误路径处理。
+      // 읽을 수 없는 파일(존재하지 않음, 디렉토리 등)은 빈 내용으로 간주합니다. 실제 읽기 오류는 load()/persist()의 기존 오류 처리 경로를 따릅니다.
       return ''
     }
   }

@@ -1,17 +1,17 @@
-// 小型 JSON 快照的持久化基类。
+// 작은 JSON 스냅샷의 지속성 기본 클래스입니다.
 //
-// 它只负责「把一个 JSON 快照安全地存到磁盘、并在下次启动时读回来」，
-// 对快照内部的数据模型完全不透明 —— serialise / deserialise 由使用方自己做。
+// 그것은 단순히 'JSON 스냅샷을 안전하게 디스크에 저장하고, 다음 시작 시 다시 읽는 것'만 담당하며, 스냅샷 내부의 데이터 모델에는 완전히 투명하지 않습니다 —
+// 직렬화/역직렬화는 사용자가 직접 수행합니다.
 //
-// 写入范式对齐 FrontendNotesStore 与 MarkdownContextStore：
-//   · 原子写：tmp → replaceFileSync → chmod 600
-//   · 损坏隔离：JSON 解析失败搬到 .corrupt-<ts>，服务继续用空快照运行
-//   · I/O 失败降级：不阻塞主链路，setWarning + 关闭持久化
-//   · mtime + 内容哈希双重检测 —— NTFS 与快速连续写入可能落同一时间刻度
+// FrontendNotesStore와 MarkdownContextStore의 쓰기 패턴을 정렬합니다:
+//   원자적 쓰기: tmp → replaceFileSync → chmod 600
+//   손상 파일 격리. JSON 파싱에 실패하면 파일을 .corrupt-<ts>로 옮기고 서비스는 빈 스냅샷으로 계속 실행한다.
+//   I/O 실패 시 다운그레이드: 메인 체인 차단하지 않고, setWarning 설정 및 영속성 해제
+//   mtime와 내용 해시 이중 검증 — NTFS와 빠른 연속 쓰기 시 동일한 시간 스텁에 기록될 수 있음
 //
-// fileVersion 由子类指定，并且在数据模型变更时必须递增：版本不匹配会走
-// quarantine 分支，把旧文件隔离并给出警告。这是刻意的 —— 否则旧文件会被当成
-// 新格式逐条校验、全部丢弃、静默变成空快照。
+// fileVersion는 서브클래스에서 지정하며, 데이터 모델이 변경될 때 반드시 증가해야 합니다. 버전 불일치 시 quarantine 분기를 통해 기존 파일을
+// 격리하고 경고를 발생시킵니다. 이는 의도된 설계입니다 — 그렇지 않으면 기존 파일이 새 형식 기준으로 항목별로 검증되어 모두 폐기되고, 침묵하여 빈 스냅샷으로
+// 변환됩니다.
 
 import { createHash } from 'node:crypto'
 import {
@@ -29,9 +29,9 @@ export class JsonSnapshotStore {
   constructor({
     filePath = null,
     fileVersion = 1,
-    // 出现在警告文案里，便于运维一眼看出是哪份数据出了问题。
+    // 경고 메시지에 나타나서, 운영자가 어떤 데이터가 문제인지 한눈에 파악할 수 있도록 함.
     label = '数据',
-    // 快照里除 version 外必须存在的顶层对象字段，用于挡住格式不符的旧文件。
+    // 버전 필제외한 스냅샷 최상위 객체 필드 중 반드시 존재해야 하는 필드로, 형식이 맞지 않는 이전 파일을 차단하기 위해 사용됩니다.
     requiredKeys = [],
     now = () => Date.now(),
     onWarning = warning => console.warn(warning.message),
@@ -56,7 +56,7 @@ export class JsonSnapshotStore {
     return this.configured() && !this.persistenceDisabled
   }
 
-  // 损坏、版本不符或缺字段时返回 null；上层据此决定是否走空快照。
+  // 손상, 버전 불일치 또는 필드 누락 시 null을 반환하며, 상위 계층은 이를 기준으로 빈 스냅샷을 사용 여부를 결정합니다.
   load() {
     if (!this.filePath) return null
     let raw
@@ -91,8 +91,8 @@ export class JsonSnapshotStore {
     ))
   }
 
-  // 上层在磁盘可能被其它 Gateway 更新过时调用。返回 true 表示磁盘有新变化，
-  // 上层需要重新 load 并覆盖内存态。参照 frontend-notes 的 refreshIfChanged。
+  // 상위 계층에서 디스크가 다른 게이트웨이에 의해 업데이트되어 구버전으로 변경될 수 있습니다. true를 반환하면 디스크에 새로운 변화가 있음을 의미하며, 상위 계층은
+  // 메모리 상태를 다시 로드하고 덮어써야 합니다. frontend-notes의 refreshIfChanged를 참조하세요.
   hasChanged() {
     if (!this.enabled()) return false
     const mtimeMs = this.fileMtimeMs()

@@ -377,8 +377,7 @@ test('keeps a multi-task result at the live tail instead of choosing one card', 
 })
 
 test('appends voice messages after earlier text-turn history', () => {
-  // 文字轮的 turnId（text_*）没有时间戳；此前会被误判为"最晚"，
-  // 导致后续语音消息全部插到列表顶部而不可见。
+  // 텍스트 차례의 turnId(text_*)에는 타임스탬프가 없다. 이를 가장 늦은 차례로 처리하면 이후 음성 메시지가 목록 맨 위에 쌓인다.
   const afterText = [
     { id: 'user:text_a', role: 'user', turnId: 'text_a', content: '文字提问' },
     { id: 'voice:r1', role: 'assistant', turnId: 'text_a', content: '文字回复' },
@@ -399,7 +398,7 @@ test('appends voice messages after earlier text-turn history', () => {
   })
   assert.equal(withVoiceReply.at(-1).id, 'voice:r2')
 
-  // 反向：语音轮之后的文字消息同样追加在末尾。
+  // 음성 차례 뒤에 온 텍스트 메시지도 목록 끝에 추가한다.
   const withText = insertByTurn(withVoiceReply, {
     id: 'user:text_b',
     role: 'user',

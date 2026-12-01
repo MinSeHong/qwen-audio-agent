@@ -84,3 +84,5 @@ QWEN_AUDIO_REALTIME_API_KEY=your-token
 
 模型和音色在 speech-to-speech 配置，不由 Gateway 选择。可选的
 `QWEN_AUDIO_REALTIME_API_KEY` 作为 Bearer token 发送；填写它不会自动为未设防的本地服务开启认证。
+
+如果上游模型支持图片输入，可以在 Gateway 环境中设置 `QWEN_AUDIO_S2S_VISION=1` 并重启 Gateway。上传的 JPEG、PNG 和 WebP 图片会作为 `input_image` 与附件元数据一并传给模型。

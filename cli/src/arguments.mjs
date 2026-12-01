@@ -53,8 +53,8 @@ function cleanOrigin(value, label) {
     throw new Error(`无效的${label}：${value}`)
   }
   if (!['http:', 'https:'].includes(url.protocol)) {
-    // label 允许带前导空格（如 ' Gateway URL'）以适配「无效的${label}」的中英
-    // 混排间距；以此为开头的消息需先去掉，避免句子以前导空格开头。
+    // 중국어와 영어를 조합한 오류 문구에서 올바른 간격을 두려고 label 앞에 공백을 허용한다. 예를 들어 “ Gateway URL”을 “유효하지 않은${label}”
+    // 뒤에 붙인다. 메시지가 label로 시작하면 앞 공백을 제거한다.
     throw new Error(`${label.trim()}只支持 http 或 https`)
   }
   return url.origin
@@ -78,8 +78,8 @@ export function parseArguments(argv, env = process.env) {
   try {
     return parseCommandArguments(argv, env)
   } catch (error) {
-    // `qwenaudio install --help` 等子命令在缺少位置参数或选项组合无效时仍应显示
-    // 帮助；未请求帮助或命令本身未知时照常报错。
+    // `qwenaudio install --help` 등 서브커맨드는 위치 인자가 누락되었거나 옵션 조합이 유효하지 않을 때도 여전히 도움말을 표시해야 합니다. 도움말
+    // 요청이 없거나 커맨드 자체가 알려지지 않았을 때는 예외 없이 에러를 출력합니다.
     const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'gateway'
     if (!helpRequested(argv) || !COMMANDS.has(command)) throw error
     return { command, help: true }

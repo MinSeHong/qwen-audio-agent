@@ -249,8 +249,8 @@ export async function main(argv, {
     listSkills,
     removeSkill,
     updateSkills,
-    // 安装目标：本机实际存在的后台（CLI 可执行即算）∪ 当前配置后台；
-    // 不为从未使用的后台预建目录，新后台由网关启动补装自动补齐。
+    // 설치 대상: 로컬에 실제로 존재하는 백엔드 (CLI가 실행 가능한 것 포함)와 현재 설정된 백엔드의 합집합입니다. 아직 사용되지 않은 백엔드를 위해 미리 디렉토리를
+    // 생성하지 않으며, 새로운 백엔드는 게이트웨이가 시작될 때 자동으로 설치되어 보완됩니다.
     presentAgents: () => presentInstallerAgents({
       readyBackends: backendNames().filter(id => {
         const command = backendDefinition(id)?.setup?.command
@@ -394,7 +394,7 @@ export async function main(argv, {
     return selected && !selected.ready ? 1 : 0
   }
   if (options.command === 'skill') {
-    // qwenaudio skill 是 skills.sh 的品牌化入口：参数组装后透传，输出原样展示。
+    // `qwenaudio skill`은 `skills.sh`의 브랜드화된 진입점입니다: 매개변수가 조립된 후 투명하게 전달되며, 출력은 그대로 표시됩니다.
     if (options.skillAction === 'list') {
       stdout.write(skillTools.listSkills().stdout)
       return 0
@@ -411,7 +411,7 @@ export async function main(argv, {
       })
       stdout.write(result.stdout)
       if (!options.skillList) {
-        // 各后台发现新技能的时机不同：部分热加载，部分仅在进程/会话启动时扫描。
+        // 각 백엔드는 새로운 스킬을 발견하는 시기가 다릅니다: 일부는 핫 리로딩 (hot reload)을 통해, 다른 일부는 프로세스나 세션 시작 시에만 스캔합니다.
         stdout.write(
           '技能已安装；若运行中的后台未发现新技能，'
           + '执行 qwenaudio gateway restart 后即可生效\n',

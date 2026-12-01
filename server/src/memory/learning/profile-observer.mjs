@@ -1,20 +1,17 @@
-// 画像观察器：槽位池的生产者。
+// 이미지 관찰기: 슬롯 풀의 생성자.
 //
-// 抽取器（memory-extractor）有一条刻意的硬约束「不得推测」，只记录用户明说的
-// 话。观察器补的正是另一半：允许推测，但产物不直接写文档，只能进槽位池攒确认。
-// 两者输入相同、挂同一个会话关闭钩子，但【刻意不合并成一次模型调用】——
-// 「不得推测」与「允许推测」放进同一个 prompt 会互相污染，而物理隔离这两条
-// 链路正是槽位池存在的理由。宁可多一次调用。
+// memory-extractor는 추측하지 않고 사용자가 명시한 말만 기록한다. 관찰기는 추론할 수 있지만 결과를 문서에 바로 쓰지 않고 슬롯에 저장해 확인을
+// 누적한다. 입력과 세션 종료 훅은 공유하되, 추측을 금지하는 지시와 허용하는 지시가 한 프롬프트에서 충돌하지 않도록 모델을 따로 호출한다.
 //
-// 结构性防护（不依赖 prompt 遵守）：
-//   证据 quote 必须逐字出现在【用户】发言里。这一条同时挡住三件事：
-//     · 模型编造证据
-//     · 把助手的话当成用户偏好（对标 OpenClaw 对 untrusted/system 来源候选的
-//       结构性剔除——是剔除，不是扣分）
-//     · 自我强化循环：USER.md 里已注入的画像会出现在 instructions 而不是对话
-//       轮里，因此永远通不过这条校验，不会被当成新证据反复确认
+// 구조적 보호 (prompt 준수에 의존하지 않음):
+//   증거 인용문은 반드시 [사용자] 발언에서 글자 그대로 나타나야 합니다. 이 규칙은 동시에 세 가지 사항을 차단합니다.
+//     모델이 증거를 가짜로 만들어냄
+//     · 어시스턴트의 발화를 사용자 선호로 취급하는 경우(OpenClaw의 untrusted/system 출처 후보 처리와 마찬가지로
+//       구조적 제외 — 이는 감점이지 아님
+//     자기강화 루프: USER.md에 주입된 프롬프트는 대화가 아닌 지시사항에 반영됩니다.
+//       루이 안에 있으므로, 이 검증은 영원히 통과되지 않아 새로운 증거로 반복적으로 확인되지 않습니다.
 //
-// 失败静默：与抽取器一致，绝不延迟或打断会话关闭，绝不发声。
+// 실패 시 침묵: 추출기와 동일하게, 세션 종료 지연이나 중단이 없으며 절대 소리를 내지 않습니다.
 
 import { PROFILE_FIELDS } from './preference-candidates.mjs'
 import { containsSensitiveContent } from '../../core/sensitive-content.mjs'
@@ -22,28 +19,28 @@ import { containsSensitiveContent } from '../../core/sensitive-content.mjs'
 const MAX_OBSERVATIONS_PER_RUN = 5
 const MAX_VALUE_CHARS = 120
 const MAX_QUOTE_CHARS = 50
-// 与 preference-candidates 的 MAX_BASIS_CHARS 同值：判据要说明「凭什么从这句话
-// 得出这个结论」，比原话稍长；两处不一致会让落盘时被二次截断。
+// preference-candidates의 MAX_BASIS_CHARS와 동일한 값: 판단 기준은 이 문구에서 결론을 도출한 근거를 설명해야 하며, 원문보다 약간
+// 길어지므로 저장 시 두 번의 절단 문제가 발생할 수 있음.
 const MAX_BASIS_CHARS = 80
 const RELATIONS = new Set(['same', 'refine', 'contradict'])
 
-// 「值必须锚定在证据里」——本模块的第二道结构性防护。
+// "값은 반드시 증거에 앵커링되어야 함" — 이 모듈의 두 번째 구조적 보호 장치.
 //
-// quote 逐字校验只保证【这句话用户真说过】，不保证【从这句话推得出这个结论】。
-// 实测 4 场对话里 3 场栽在后者上，每条都有合法 quote：
-//   「题干别太长，学生读着累」          → response_length=brief    （说的是题目）
-//   「帮我看看这段 async 代码有没有问题」 → response_length=detailed （原话没提长度）
-//   「所有权那块我不太确定」            → response_style=先说结论再展开（凭空）
-//   「选项也精简一些」                  → response_style=选项也精简一些（复读原话）
+// "quote"는 [사용자가 실제로 이 말을 했는지]만 검증하며, [이 말로부터 그 결론을 도출할 수 있는지]는 보장하지 않습니다. 실제 테스트에서 4회 대화 중 3
+// 회가 후자에 실패했고, 각 경우마다 합법적인 quote가 존재했습니다.
+//   문제 설명이 너무 길면 학생이 읽기 힘들다 → response_length=brief(문제를 가리킴)
+//   “이 async 코드에 문제가 있는지 봐 줘.” → response_length=detailed (원문에는 답변 길이에 대한 언급이 없다)
+//   “소유권 부분은 잘 모르겠어.” → response_style=결론을 먼저 말한 뒤 설명 (근거 없는 추론)
+//   response_style 옵션도 간결하게 설정합니다.
 //
-// 光靠攒确认挡不住这类错：用户是老师，他每场都会说「题干别太长」，模型每次都同样
-// 误推，confirm 稳稳涨到门槛然后晋升。计数只挡随机噪声，挡不住系统性偏差 ——
-// 所以必须在入池那一刻判掉推理链，而不是指望重复采样把它筛掉。
+// 단순히 확인을 누적한다고 해서 이런 오류를 막을 수 없다: 사용자는 교사로서 매번 '문제 지문이 너무 길다'고 말하고, 모델은 매번 같은 방식으로 추론을 잘못
+// 수행하여 confirm가 임계값에 도달해 승급한다. 카운팅은 오직 무작위 노이즈만 걸러낼 뿐, 체계적 편향은 막을 수 없으므로 샘플링을 반복해서 걸러내기를 기대하는
+// 대신, 풀링 시점에 바로 추론 연쇄를 걸러내야 한다.
 //
-// 判据是「改写」与「跳跃」之分：结论的字面成分能在证据里找到落点才算改写。
-// 用 2-gram 而非分词，因为中文分词要引库，而 2-gram 已经够分：
-//   「高中语文老师」的 高中/语文 → 命中「我在市一中教高中语文」
-//   「先说结论再展开」的 结论   → 命中「就给结论」，但在「所有权那块」里一个都没有
+// 판단은 '개작'과 '점프'의 구별에 있다: 결론의 표면적 구성 요소가 증거에서 근거를 찾을 수 있어야 개작으로 간주한다. 중국어 분사는 외부 자원을 필요로 하지만
+// 2-gram은 이미 충분하므로 2-gram을 사용한다.
+//   "고등학교 중국어 선생님"에서 고등학교/중국어 → "저는 시일중에서 고등학교 중국어를 가르칩니다"로 매칭됨
+//   "'결론 먼저 제시하고 상세 설명'의 결론 → '결론만 제시하라'에 해당하지만, '소유권 부분'에서는 하나도 없습니다"
 function valueAnchoredInQuote(value, quote) {
   const bareValue = bareText(value)
   const bareQuote = bareText(quote)
@@ -55,28 +52,24 @@ function valueAnchoredInQuote(value, quote) {
   return false
 }
 
-// 交互偏好字段：讲的是【助手该怎么回话】，所以必须由指向助手的话产生。
+// 상호작용 선호도 필드: [어떻게 답변해야 하는지]에 대한 설명이므로, 반드시 어시스턴트에게 지시하는 문장에서 생성되어야 합니다.
 //
-// 这里刻意按【字段语义】划分，不按值形态（枚举/自由文本）划分 —— 一开始正是
-// 按值形态写的，于是 response_style 因为是自由文本而绕过了这道门，实测漏进
-// 「response_style=题干和选项精简」，证据是「题干别太长，学生读着累」，说的
-// 明明是题目。两个字段是同一类偏好，判据也必须同一套。
+// 열거형과 자유 텍스트라는 저장 형식 대신 필드의 의미에 따라 나눈다. 예전에는 자유 텍스트인 response_style이 검사를 건너뛰어 “문제가 길면 학생들이
+// 읽기 힘들다”가 “문제와 선택지를 간결하게”라는 응답 선호로 잘못 기록됐다. 같은 종류의 선호를 나타내는 두 필드에는 같은 판정 기준을 적용한다.
 const INTERACTION_FIELDS = new Set(['response_length', 'response_style'])
 
-// 枚举字段的值是 brief/detailed 这样的英文标签，不可能出现在中文原话里，
-// 所以锚定判据对它无效，改判「这句话是不是冲着助手说的」。
-// 交互偏好只能由指示产生 —— 用户谈题目、文档、代码的长短都不算。
+// brief와 detailed 같은 영어 열거값은 중국어 발화에 그대로 나오지 않으므로 사용자가 어시스턴트에게 지시했는지를 확인한다. 문제, 문서 또는 코드의 길이에
+// 관한 말은 대화 방식에 대한 선호로 처리하지 않는다.
 //
-// 收「说 / 讲 / 答」的单字而不是只收「说话 / 回答」这类词：真实指令里大量是
-// 省略第二人称的祈使句（「说短点」「长话短说」「别绕弯子，直接说重点」），
-// 只匹配长词会把它们全部误杀。实测 17 个 case：只收长词 13/17，加上单字 17/17，
-// 而「题干别太长」「这一节写得太啰嗦」这些陷阱一个都没漏进来 —— 它们压根不含
-// 表达类动词，谈的是题目和文档本身。
+// 단어 단위 '말하다 / 이야기하다 / 답하다'를 수집하고, '말하기 / 대답하다' 같은 단어만 수집하지 않음: 실제 지시문에는 두 번째 인칭이 생략된 명령문이
+// 대량으로 존재함 ('짧게 말해', '긴 이야기를 짧게', '회피하지 말고 핵심만 말해'). 긴 단어만 매치하면 이들을 모두 잘못 제거하게 됨. 17 개의 사례를
+// 실측: 긴 단어만 수집하면 13/17, 단어를 추가하면 17/17. '문제 설명이 너무 길다', '이 섹션이 너무 장황하다' 같은 함정은 하나도 빠뜨리지 않음 —
+// 이들은 표현 동사를 전혀 포함하지 않고 문제와 문서 자체에 대해 논하고 있기 때문.
 const POINTS_AT_ASSISTANT = /(?:你|您|回复|回答|说|讲|答|表达|语气|措辞)/
 
-// 两种错误的代价不对称，所以这两道判据一律取【宁漏勿错】：误收会直接污染
-// USER.md 且用户看不见（管理界面没做），而漏收还有抽取器的明说路径兜着
-// （hasExplicitUserDirective 管的就是这一类）。判据放宽之前先想清楚这一点。
+// 두 가지 오해의 비용이 비대칭적이므로, 두 가지 판별 기준 모두【오진보다 누진】을 따릅니다: 잘못된 수용은 USER.md를 직접 오염시키지만 사용자는 이를 보지
+// 못합니다(관리 인터페이스는 구현되지 않았기 때문). 반면, 누수에는 추출기의 명시적 경로가 뒷받침됩니다(hasExplicitUserDirective가 바로 이
+// 경우를 관리함). 기준을 완화하기 전에 이 점을 먼저 명심하세요.
 
 const FIELD_GUIDE = [
   '- occupation：用户的职业或身份。自由文本。给一个够用的范围即可，不要强行细分。',
@@ -85,18 +78,18 @@ const FIELD_GUIDE = [
   '- response_style：用户希望的表达风格或组织方式，例如「先说结论再展开」「语气轻松些」。自由文本。',
 ].join('\n')
 
-// 输出形态刻意做成【逐字段问答】而不是「自由提取若干条信号」。
+// 출력 형태는 '자유롭게 여러 신호를 추출한다'가 아니라 '각 필드에 대한 질문과 답변'으로 의도적으로 설계되었다.
 //
-// 差别不在措辞而在机制：自由提取时「不报」是个消极出口，模型总要凑出几条来；
-// 逐字段问答里 unknown 是必须主动选的答案，承认不知道反而成了正常选项。
-// A/B 各两轮实测（12 场对话，同一套代码侧校验）：
-//   自由提取   该收 6/6   陷阱漏进 0~1 条   技能栏垃圾 4~7 条
-//   逐字段问答 该收 4~5/6 陷阱漏进 0 条     技能栏垃圾 0~1 条   unknown 占 42~44%
-// 召回掉 1~2 条换掉 4~7 条垃圾是划算的：漏收下次还有机会，误收会进 USER.md
-// 且用户看不见删不掉。
+// 차이는 표현이 아니라 메커니즘에 있다: 자유 추출 시 '알지 못함'은 수동적인 탈출구로, 모델은 반드시 몇 가지 답변을 만들어내야 한다. 반면 필드별 질문에서
+// unknown은 적극적으로 선택해야 하는 답으로, 알지 못함을 인정하는 것이 오히려 정상적인 옵션이 된다. A/B 테스트 각 2 라운드 (총 12회 대화, 동일한
+// 코드 측 검증):
+//   자유 추출: 해당 수확량 6/6, 함정 누락 0~1개, 스킬바 쓰레기 4~7개
+//   각 필드별 질문과 답변: 이 경우 4~5/6 개의 트랩이 누락되어 0 개가 들어갑니다. 스킬바에 쓰레기가 0~1개 있습니다. unknown가 전체의 42~44% 를
+// 차지합니다. 1~2 개를 회수하고 4~7 개를 교체하는 것이 합리적입니다: 누락을 다음 기회로 미룰 수 있지만, 오수를 USER.md에 추가하면 사용자는 보지
+// 못하고 삭제할 수 없기 때문입니다.
 //
-// basis 有两个作用：一是让模型自检（写不出判据说明该答 unknown），
-// 二是落盘之后，用户追问「你怎么知道我是老师的」时答得上来。
+// basis가 두 가지 역할을 수행합니다: 첫째, 모델이 스스로를 검증하게 하여 판단 기준을 작성하지 못하면 'unknown'으로 응답하고, 둘째, 저장된 후
+// 사용자가 '어떻게 내가 선생인지 알았는지?'라고 질문했을 때 이에 답할 수 있도록 합니다.
 const OBSERVER_SYSTEM_PROMPT = [
   '下面是用户在一场对话里说过的话（只有用户的话，没有助手的）。',
   '针对每个字段回答一个问题。答不出来就填 unknown —— 这是完全正当的答案，',
@@ -123,8 +116,8 @@ const OBSERVER_SYSTEM_PROMPT = [
   '- 绝不提取：密码、密钥、验证码、令牌、证件号码、详细住址、健康与医疗信息。',
 ].join('\n')
 
-// quote 专用：只压缩空格与制表符，【保留换行】。模型常用换行拼接多句，
-// 若在这里把 \n 抹成空格，quoteForValue 就分不出句子边界、拆不回单句。
+// quote 전용: 공백과 탭만 압축, 줄바꿈은 유지. 모델이 줄바꿈으로 문장 연결하는 경우가 많으므로, 여기서 \n을 공백으로 치환하면 quoteForValue가
+// 문장 경계를 구분하지 못하고 단일 문장으로 분해되지 못함.
 function cleanQuote(value, maxChars) {
   return [...String(value || '').replace(/[ \t]+/g, ' ').trim()]
     .slice(0, maxChars)
@@ -137,16 +130,15 @@ function clean(value, maxChars) {
     .join('')
 }
 
-// 只保留字母数字与文字，用于宽松比对 quote 是否真的来自用户发言。
-// 逐字全等太脆：ASR 转写的标点本来就不稳定，模型引用时也常顺手改标点。
+// 사용자 발언에서 인용된 것이 진짜인지 확인하기 위해, 알파벳, 숫자, 문자만 남긴다. 엄격한 일치 방식은 너무 취약하다: ASR가 표기한 문장 부호는 원래
+// 불안정하고, 모델이 인용할 때도 문장 부호를 임의로 수정하는 경우가 흔하기 때문이다.
 function bareText(value) {
   return String(value || '').replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
-// 只取【用户轮】。助手轮曾经保留过，理由是「太长了」这种话需要指代对象；
-// 但那也是污染源 —— 模型会从助手说了什么反推用户偏好。去掉之后，「太长了」
-// 这类脱离上下文就读不懂的话本来就该判 unknown，与宁漏勿错的取向一致。
-// userText 仍单独留出，用于 quote 逐字校验。
+// 사용자 턴만 추출합니다. 보조 턴은 예전에는 '너무 길다' 같은 표현의 참조 대상이 필요하다는 이유로 유지했지만, 이는 오염원입니다 — 모델이 보조가 무엇을
+// 말했는지 역추적하여 사용자 선호도를 유추할 수 있기 때문입니다. 제거한 후 '너무 길다'와 같이 문맥 없이 이해하기 어려운 표현은 본래 unknown으로 판단해야
+// 하므로 누락보다 오류를 피하는 방향과 일치합니다. userText는 여전히 별도로 남겨 quote의 문자 단위 검사를 위해 사용합니다.
 function buildTranscript(messages, maxChars) {
   const lines = []
   const userParts = []
@@ -187,15 +179,13 @@ function firstJsonObject(value) {
   return value
 }
 
-// list 字段（special_skills）的槽位 key 是 `field::value`，所以「Rust、Python」
-// 这样一条合并值会变成一个【独立槽位】，与「Rust」不是同一个 —— confirm 各算各的，
-// 谁都攒不够。实测第 2 场模型把已知画像整条复述成
-// value="Rust、async 代码、生命周期标注"，正是这个形态。
+// list 필드 (special_skills)의 슬롯 키는 `field::value` 형식이므로, 'Rust, Python'과 같은 병합된 값은 하나의 독립된
+// 슬롯으로 처리됩니다. 이는 'Rust'와 동일한 슬롯이 아닙니다. 각 항목은 개별적으로 계산되며, 어느 쪽도 임계값을 충족하지 못합니다. 실제 테스트 결과 2번째
+// 모델은 알려진 사용자 프로필을 그대로 value="Rust, async 코드, lifetime 주석" 형태로 복제하는 것을 확인했습니다.
 //
-// 所以在解析阶段就按分隔符拆开。拆完每一项各自过值锚定校验，于是合并复述里
-// 那些本场没提到的项会自然被 value_not_anchored 拦掉，只留下真在原话里的那个。
-// 这比拒收整条好：用户确实会说「我主要写 Rust 和一点 Python」，一条 quote 支撑
-// 两个值是合理的，两项也都能在原话里找到落点。
+// 따라서 파싱 단계에서 바로 구분자 기준으로 분할합니다. 각 항목마다 값에 대한 앵커링 검증을 수행하므로, 현재 문장에 언급되지 않은 항목들은
+// value_not_anchored로 자연스럽게 걸러지고, 원문에서 실제로 존재하는 항목만 남게 됩니다. 이는 전체 문장을 거부하는 것보다 낫습니다: 사용자는 '저는
+// 주로 Rust를 쓰고 Python은 조금 쓴다'라고 말할 수 있으며, 하나의 인용구로 두 값을 지지하는 것은 합리적입니다.
 const LIST_VALUE_SEPARATORS = /[、,，;；/｜|]+/
 
 function expandListValues(observation) {
@@ -208,17 +198,16 @@ function expandListValues(observation) {
   return parts.map(part => ({ ...observation, value: part }))
 }
 
-// unknown 在这里被消化掉：模型主动认「答不出」的字段直接丢弃，不进后续任何判定，
-// 也不记 skip —— 每场四个字段本来就有近一半是 unknown，记下来只会把审计刷满。
-// 大小写与前后空白都归一，因为模型偶尔写 "Unknown" 或 "未知"。
+// 모델이 모른다고 응답한 필드는 여기서 버리고 이후 판정이나 skip 기록에 포함하지 않는다. 세션마다 네 필드 중 절반 가까이가 unknown이라 기록하면 감사
+// 로그가 넘친다. 모델이 Unknown이나 중국어로 ‘알 수 없음’을 반환할 수 있으므로 표기를 맞추고 대소문자 및 앞뒤 공백도 정규화한다.
 //
-// 【空串不在这里】。value 为空是模型输出残缺，属于异常，要走 rejectionReason 的
-// empty_value 留下痕迹；和「主动认不知道」混为一谈会把这个异常信号藏掉。
+// 빈 문자열은 여기서 처리하지 않는다. value가 비어 있으면 불완전한 모델 출력이므로 rejectionReason의 empty_value로 기록해야 한다. 모델이
+// 모른다고 응답한 경우와 합치면 이 오류가 가려진다.
 const UNKNOWN_VALUES = new Set(['unknown', '未知', 'n/a', 'null', 'none'])
 
-// vs_known 是「本次判断与画像里那个值的关系」，映射到槽位池的 relation。
-// first_time 与 same 对槽位池是同一件事（都算又一次确认），刻意在 prompt 里分开问 ——
-// 让模型显式区分「画像里本来没有」和「画像里有且一致」，比让它猜一个抽象标签准。
+// vs_known은 '이번 판단과 프로필에 있는 값의 관계'를 의미하며, 슬롯 풀의 relation으로 매핑됩니다. first_time과 same은 슬롯 풀에서
+// 동일한 개념입니다(둘 다 한 번 더 확인하는 것으로 간주). 프롬프트 에서 이를 의도적으로 분리하여 질문함으로써 모델이 '프로필에 원래 없던 경우'와 '프로필에
+// 있고 일치하는 경우'를 명시적으로 구분하도록 유도합니다. 이는 추상적인 라벨을 예측하게 하는 것보다 정확도가 높습니다.
 const VS_KNOWN_TO_RELATION = new Map([
   ['first_time', 'same'],
   ['same', 'same'],
@@ -230,8 +219,8 @@ function parseObservations(text) {
   const raw = String(text || '').trim()
   const unfenced = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
   const parsed = JSON.parse(firstJsonObject(unfenced))
-  // 兼容两种键名：answers 是当前形态，observations 是旧形态，
-  // 留着是为了让既有测试与任何还在用旧格式的调用方不至于硬失败。
+  // 두 가지 키 이름을 지원함: answers는 현재 형식, observations는 이전 형식으로, 기존 테스트 및 아직 구형 형식을 사용하는 호출자가 강하게
+  // 실패하지 않도록 유지함.
   const rows = Array.isArray(parsed?.answers)
     ? parsed.answers
     : (Array.isArray(parsed?.observations) ? parsed.observations : null)
@@ -241,7 +230,7 @@ function parseObservations(text) {
     .map(item => ({
       field: String(item?.field || '').trim(),
       value: clean(item?.value, MAX_VALUE_CHARS),
-      // 旧格式直接给 relation，新格式给 vs_known
+      // 구형 형식은 relation을 직접 전달하고, 신형 형식은 vs_known를 전달합니다.
       relation: RELATIONS.has(item?.relation)
         ? item.relation
         : (VS_KNOWN_TO_RELATION.get(String(item?.vs_known || '').trim()) || null),
@@ -252,17 +241,15 @@ function parseObservations(text) {
     .flatMap(expandListValues)
 }
 
-// 模型常把多句话拼成一个 quote（用换行或顿号连起来）。这里要把它拆回单句，
-// 并为每个值挑出【能支撑它自己】的那一段。
+// 모델이 줄바꿈이나 열거용 쉼표로 여러 문장을 하나의 quote로 합치기도 한다. 문장별로 나눠 각 값을 실제로 뒷받침하는 구절을 선택한다.
 //
-// 为什么不能直接放过拼接的 quote：bareText 会抹掉换行，而用户轮本身也是拼起来
-// 比对的，所以「连续几轮拼成一句」的 quote 恰好能通过 quote_not_from_user。
-// 于是 value 就锚定到了整个拼接串上 —— 实测 value="async 编程" 靠
-// 「帮我看看这段 async 代码」这句求助话过了校验，而那不是「他会 async」的证据。
+// 여러 발화를 이어 붙인 quote를 그대로 허용하면 bareText가 줄바꿈을 없애고 사용자 발화도 이어서 비교하므로 quote_not_from_user 검사를
+// 통과할 수 있다. 이때 value의 근거가 합쳐진 전체 문자열이 된다. 실제로 “이 async 코드를 봐 주세요”라는 도움 요청이 value="async
+// 프로그래밍"의 근거로 인정됐지만, 이 발화만으로 사용자가 async를 다룰 줄 안다고 볼 수 없다.
 //
-// 也不能统一取第一段：用户说「我会 Rust、也会 Python」时，Python 该锚定的是
-// 第二段。所以先找既来自用户轮、又能锚定这个值的那一段；找不到再退到任意
-// 一段来自用户轮的，让后面的 value_not_anchored 去拦。
+// 첫 번째 섹션만 일괄적으로 가져올 수도 없다: 사용자가 'Rust를 할 줄 안다, Python도 할 줄 안다'라고 말했을 때, Python은 두 번째 섹션을
+// 참조해야 한다. 따라서 먼저 사용자 턴에서 이 값을 참조할 수 있는 섹션을 찾는다; 찾을 수 없으면 임의의 사용자 턴 섹션으로 되돌아가고, 이후
+// value_not_anchored가 이를 처리한다.
 function quoteForValue(value, quote, bareUserText) {
   const segments = String(quote || '')
     .split(/[\n、；;]+/)
@@ -301,17 +288,15 @@ export class ProfileObserver {
     return typeof this.llmCall === 'function' && Boolean(this.candidatePool)
   }
 
-  // 当前已知画像，交给模型判断 relation。对标 LangMem 把 existing profile
-  // 一起喂回去——不给现值，模型没法区分「精化」和「矛盾」。
+  // 현재 알려진 프로필을 모델에 전달하여 관계 판단하도록 함. LangMem 과의 비교: 기존 프로필도 함께 입력해야 한다. 현재 값을 제공하지 않으면, 모델이
+  // '정제'와 '모순'을 구분할 수 없다.
   knownProfile(ownerId) {
     const slots = this.candidatePool.list(ownerId) || []
     const lines = []
     for (const field of Object.keys(PROFILE_FIELDS)) {
-      // 【只放 active】。tentative 是还在攒确认的候选，不是画像 —— 把它当已知
-      // 报给模型，模型就不再报同一个值，confirm 卡在 1 永远攒不够（实测：明明
-      // 三场都说「我用 Rust」，四轮里只有一轮攒够）。让候选对模型隐形，用户
-      // 每次又说到就照样是一条新观察，跨会话确认才真的能累积。
-      // 语义上也是这样才对：已知画像 = 已经晋升进 USER.md 的那些。
+      // 【active만 노출】tentative는 아직 확인을 모으는 후보이므로 프로필이 아님 — 이를 알려진 정보로 모델에 전달하면 모델은 동일한 값을 더 이상 예측하지
+      // 않으며, confirm이 1에 멈춰서 모으기 어렵다(실제 테스트: 세 번 모두 'Rust 사용'이라고 했지만 네 번째 라운드에서만 모임). 후보를 모델에게 숨기고
+      // 사용자가 다시 언급할 때마다 새로운 관찰로 처리해야 세션 간에 확인이 실제로 누적된다. 의미상으로도 맞음: 알려진 프로필 = USER.md로 승격된 것들.
       const values = slots
         .filter(slot => slot.field === field && slot.state === 'active')
         .map(slot => slot.value)
@@ -320,10 +305,9 @@ export class ProfileObserver {
     return lines.join('\n')
   }
 
-  // 会话关闭钩子。刻意不做 debounce：门槛要求跨 ≥2 个会话，而桌面用户可能
-  // 短时间内连开几场；用抽取器那样的 30 分钟防抖会直接吃掉这些会话的证据，
-  // 让跨会话条件更难达成。少于 minUserMessages 轮的会话本来就推不准，
-  // 已经被下面这道门挡掉，实际调用量不大。
+  // 세션 종료 후크. 의도적으로 debounce를 생략함: 최소 2개 세션을 넘어야 하는 조건을 만족해야 하는데, 데스크톱 사용자는 짧은 시간 내에 여러 세션을 연다.
+  // 추출기 방식의 30분 debounce를 적용하면 이 세션 증거를 직접 없애버려서, '여러 세션'이라는 조건 충족이 더 어려워진다. minUserMessages 회차
+  // 미달인 세션은 이미 아래 문턱에서 걸러지므로 실제 호출량은 크지 않다.
   maybeRun({ ownerId, sessionId }) {
     if (!this.enabled()) return null
     const safeOwnerId = String(ownerId || '')
@@ -379,7 +363,7 @@ export class ProfileObserver {
     const bareUserText = bareText(userText)
     const accepted = []
     for (const raw of observations) {
-      // 先把拼接的 quote 拆回能支撑这个值的那一段（见 quoteForValue），再走校验。
+      // 연결된 quote를 quoteForValue에서 해당 값을 지지할 수 있는 부분으로 다시 분리한 후, 검증 절차를 진행합니다.
       const observation = {
         ...raw,
         quote: quoteForValue(raw.value, raw.quote, bareUserText),
@@ -403,7 +387,7 @@ export class ProfileObserver {
         quote: observation.quote,
         basis: observation.basis,
       })
-      // 槽位池也会拒（枚举外取值、已被否决的字段），那不是错误，只是没收下。
+      // Slot pool도 거부합니다(열거형 외의 값, 이미 기각된 필드). 그것은 오류가 아니라 단순히 회수하는 것입니다.
       if (!slot) {
         this.audit?.record({
           op: 'skip',
@@ -437,7 +421,7 @@ export class ProfileObserver {
     return accepted
   }
 
-  // 返回拒收原因，null 表示通过。审计里能直接看出模型在哪一步不听话。
+  // 반려 사유를 반환합니다. null 이면 통과입니다. 감사 로그에서 모델이 어느 단계에서 불순종했는지 바로 확인할 수 있습니다.
   rejectionReason(observation, bareUserText) {
     const definition = PROFILE_FIELDS[observation.field]
     if (!definition) return 'unknown_field'
@@ -446,21 +430,21 @@ export class ProfileObserver {
     if (containsSensitiveContent(`${observation.value}\n${observation.quote}`)) {
       return 'sensitive'
     }
-    // 第一道：证据必须真的来自用户发言
+    // 첫 번째: 증거는 반드시 사용자 발언에서 직접 도출되어야 합니다.
     const bareQuote = bareText(observation.quote)
     if (!bareQuote || !bareUserText.includes(bareQuote)) return 'quote_not_from_user'
-    // 第二道：从这条证据推得出这个结论吗（见 valueAnchoredInQuote 的注释）
-    // 交互偏好必须由指向助手的话产生，与值是枚举还是自由文本无关。
+    // 두 번째: 이 증거로 그 결론을 도출할 수 있는가 (valueAnchoredInQuote 주석을 참조). 상호작용 선호도는 반드시 어시스턴트를 지칭하는 말에서
+    // 비롯되어야 하며, 값이 열거형인지 자유 텍스트인지는 관계없다.
     if (INTERACTION_FIELDS.has(observation.field)
       && !POINTS_AT_ASSISTANT.test(observation.quote)) {
       return 'quote_not_about_interaction'
     }
-    // 枚举值是英文标签，落不到中文原话里，锚定判据对它无效；自由文本字段都要过。
+    // 열거형의 영어 레이블은 중국어 원문에 나타나지 않으므로 원문 대조 검사를 적용할 수 없다. 모든 자유 텍스트 필드는 이 검사를 통과해야 한다.
     if (!definition.values) {
       if (!valueAnchoredInQuote(observation.value, observation.quote)) {
         return 'value_not_anchored'
       }
-      // 值就是原话本身 —— 模型在复读，没有提取出特征
+      // 값은 원래 문장 자체입니다 — 모델이 반복하고 있어 특징을 추출하지 못했습니다.
       if (bareText(observation.value) === bareQuote) return 'value_parrots_quote'
     }
     return null

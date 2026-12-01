@@ -73,7 +73,7 @@ test('distinguishes active tasks from tasks waiting for authorization', () => {
     assert.equal(desktopTasksActive([{ kind, phase: 'running' }]), true)
   }
 
-  // 等待授权仍是 active（阻止自动休眠），但不属于动画 working 状态。
+  // 권한 대기는 자동 절전을 막는 active 상태지만 working 애니메이션을 재생하지 않는다.
   const pending = {
     phase: 'running',
     authorization: { status: 'pending' },
@@ -97,7 +97,7 @@ test('ignores stale sleeping broadcasts right after an explicit wake', async () 
   const event = { type: 'client.state', state: 'sleeping' }
   const wakeAt = 1_000_000
 
-  // 宽限期内：Gateway 休眠计时器恰好在唤醒瞬间到期，迟到的指令不生效。
+  // 깨운 직후 유예 기간에는 뒤늦게 도착한 게이트웨이 절전 명령을 무시한다.
   assert.equal(await applyDesktopClientState(event, {
     desktop: true,
     bridge,
@@ -105,7 +105,7 @@ test('ignores stale sleeping broadcasts right after an explicit wake', async () 
     now: wakeAt + DESKTOP_WAKE_GRACE_MS - 1,
   }), false)
 
-  // 宽限期外照常隐藏。
+  // 유예 기간이 끝나면 정상적으로 숨긴다.
   assert.equal(await applyDesktopClientState(event, {
     desktop: true,
     bridge,

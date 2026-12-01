@@ -42,12 +42,12 @@ function normalizedArguments(toolName, args = {}) {
   if (toolName === 'vehicle_comfort_control' && normalized.target === 'steering_wheel_heat_level') {
     normalized.target = 'steering_wheel_heater'
   }
-  // 服务层省略 window 时默认全车窗，两种写法等价；补齐默认值后仍能识别只控单扇窗的错误调用。
+  // 서비스 레이어에서 `window`를 생략하면 기본값으로 전체 창이 제어되며, 두 가지 작성 방식은 동등합니다. 기본값을 명시한 후에도 단일 창만 제어하는 잘못된 호출을 식별할 수 있습니다.
   if (toolName === 'vehicle_window_control' && normalized.window === undefined) {
     normalized.window = 'windows'
   }
-  // query 是地点搜索的规范字段，category 仅为兼容后备；只填 category 的调用按等价 query 计分。
-  // 餐厅与 restaurant 是同一类别关键词。
+  // `query`는 위치 검색의 표준 필드이며, `category`는 호환성을 위한 백업 필드입니다. `category`만 채운 호출은 `query`와 동등하게 점수
+  // 매깁니다. 레스토랑과 restaurant는 동일한 카테고리 키워드로 간주됩니다.
   if (toolName === 'navigation_search_place') {
     if (normalized.query === undefined && normalized.category !== undefined) {
       normalized.query = normalized.category

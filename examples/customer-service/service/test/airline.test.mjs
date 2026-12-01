@@ -10,7 +10,7 @@ const db = JSON.parse(readFileSync(
 ))
 const guards = loadGuards('airline')
 
-// ── 数据完整性 ──
+// 데이터 무결성.
 
 test('用户与订单的引用自洽', () => {
   const users = new Set(db.users.map(user => user.userId))
@@ -64,7 +64,7 @@ test('舱位与会员等级都在枚举内', () => {
   }
 })
 
-// ── 场景覆盖：少一类，对应演示就走不通 ──
+// 시나리오 커버리지. 한 유형이라도 누락되면 해당 시연을 진행할 수 없다.
 
 test('场景覆盖：三个舱位都有订单', () => {
   const cabins = new Set(db.reservations.map(item => item.cabin))
@@ -92,13 +92,12 @@ test('场景覆盖：有被航司取消的航班、有已飞的航班', () => {
 })
 
 test('预订的乘客信息和持有人对得上', () => {
-  // 【这条抓的是"复制数据块忘改名"】CYR8810 是后来补的高价预订，
-  // passengers 块从赵宇那笔复制过来没改 —— 于是孙丽核验通过、查自己的机票，
-  // 页面显示"乘客：赵宇"。这种错不报异常，只在真人念出来时才暴露，
-  // 而它恰好落在「退票超权限转人工」这条主演示路径上。
+  // CYR8810는 나중에 추가된 고가 예약으로, passengers 블록이 조우에서 복사되어 이름 변경이 누락되었습니다. 이로 인해 손리는 검증 통과 후 자신의
+  // 항공권 페이지에 "승객: 조우"로 표시됩니다. 이 오류는 예외를 발생시키지 않으며, 실제 사람이 읽어낼 때만 드러납니다. 해당 오류는 '환불 권한 초과 시 수동
+  // 처리'라는 주요 데모 경로에 정확히 위치해 있습니다.
   //
-  // 如果以后真要做「替他人订票」的场景，那笔数据得显式写 _note 说明，
-  // 并把这条断言改成按 _note 放行 —— 而不是默默让它不一致。
+  // 다른 사람을 대신해 항공권을 예약하는 사례를 추가할 때는 해당 데이터에 _note로 이유를 명시하고 그 _note에 따라 허용하도록 검사를 고친다. 설명 없는
+  // 불일치를 그대로 허용하지 않는다.
   for (const item of db.reservations) {
     const holder = db.users.find(user => user.userId === item.userId)
     const names = item.passengers.map(passenger => passenger.name)
@@ -111,12 +110,12 @@ test('预订的乘客信息和持有人对得上', () => {
 })
 
 test('延误航班的日期都在锚点之前，也就是「已经发生过」', () => {
-  // 【为什么这条要守】延误是既成事实：未来的航班不可能已知延误了几小时。
-  // 原先四班 delayed 的日期都在锚点之后，平移到真实时间后落在未来两周 ——
-  // 客服会念出"您 9 月 24 号那班延误了 5 小时"，而那天还没到。
+  // 지연은 이미 발생한 사실입니다: 미래의 항공편이 몇 시간 지연되었는지 미리 알 수 없습니다. 원래 4 개의 지연된 날짜는 모두 앵커 포인트 이후에 위치해 있었으며,
+  // 실제 시간으로 평행 이동하면 향후 2 주 내에 해당됩니다 — 고객 서비스 담당자는 "9월 24일 편이 5 시간 지연되었습니다"라고 말하게 되는데, 그날은 아직 오지
+  // 않았습니다.
   //
-  // 日期直接和 _anchorDate 比，不和 Date.now() 比：库里存的是平移前的原始
-  // 日期，跑测试的时间和锚点差多少都不影响这条断言。
+  // 날짜는 `_anchorDate`와 직접 비교하며 `Date.now()` 와는 비교하지 않습니다. 저장된 날짜는 이동 전의 원본 날짜이므로, 테스트 실행 시간과 앵커
+  // 포인트 간의 차이가 이 단언에 영향을 주지 않습니다.
   const anchor = db._anchorDate.slice(0, 10)
   for (const flight of db.flights.filter(item => item.status === 'delayed')) {
     assert.ok(flight.date < anchor,
@@ -125,9 +124,8 @@ test('延误航班的日期都在锚点之前，也就是「已经发生过」',
 })
 
 test('每条有预订挂着的航线都还有未来的可订航班', () => {
-  // 【这条守着上一条的副作用】把延误航班挪到过去之后，CAN→CTU 四班全在过去，
-  // 于是这条航线一班可订的都没有 —— 而 CYR8803 / CYR8807 都挂在上面，
-  // 客服搜改签目标会搜到空。数据自洽不等于场景可用，两件事都要有断言。
+  // 지연 항공편을 과거로 옮기니 CAN→CTU의 네 항공편이 모두 과거편이 되어 예약 가능한 편이 사라졌다. CYR8803과 CYR8807 모두 이 노선이어서 변경할
+  // 항공편을 검색하면 빈 결과가 나왔다. 데이터의 내부 정합성과 실제 시나리오의 실행 가능성을 각각 검사한다.
   const anchor = db._anchorDate.slice(0, 10)
   const routes = new Set()
   for (const item of db.reservations) {
@@ -162,11 +160,10 @@ test('场景覆盖：有航班某个舱位售罄（用于换班时的余量校�
   )
 })
 
-// ── 决策表 ──
+// 결정표.
 
 test('免费行李额：3×3 交叉表九格全对', () => {
-  // 【这是决策表 schema 相对扁平配置的关键检验】
-  // 两个输入列天然支持交叉，不需要嵌套结构。
+  // 이것은 의사결정표 스키마의 평탄한 구성에 대한 핵심 검증입니다. 두 입력 열은 본질적으로 교차 지원되므로 중첩 구조가 불필요합니다.
   const expected = {
     regular: { basic_economy: 0, economy: 1, business: 2 },
     silver: { basic_economy: 1, economy: 2, business: 3 },
@@ -188,8 +185,8 @@ test('免费行李额：未覆盖的组合走兜底并标记出来', () => {
 })
 
 test('延误补偿：区间开闭边界精确', () => {
-  // 「2 至 4 小时」写成 ]2..4]：2 小时不含（无补偿），4 小时含（200）。
-  // 差一天/一小时就是两种业务结果，所以边界必须逐个验。
+  // 2~4시간은 ]2..4]로 표시한다. 2시간은 제외돼 보상이 없고 4시간은 포함돼 200을 지급한다. 하루나 한 시간 차이에도 처리 결과가 달라지므로 경계값을 각각
+  // 검사한다.
   const cases = [[1, 0], [2, 0], [2.5, 200], [4, 200], [4.5, 400], [8, 400], [9, 600]]
   for (const [hours, want] of cases) {
     assert.equal(
@@ -200,11 +197,10 @@ test('延误补偿：区间开闭边界精确', () => {
 })
 
 test('延误 2 小时命中兜底行，不是 200 那一行', () => {
-  // 【这条补的是上面那组测试的漏洞】
-  // 反证时把 ]2..4] 改成 [2..4]，上面 7 个断言全绿 —— 因为 delayHours=2
-  // 在两种写法下最终结果都是 0：闭区间下它命中第 3 行得 200？不，
-  // 实测它命中的是【第 4 行兜底】，所以第 3 行的开闭压根不影响它。
-  // 只断言「值等于 0」测不出开闭，必须断言「命中的是哪一行」。
+  // 이 패치는 위의 테스트 그룹의 버그를 수정한 것입니다. 반증 시 `]2..4]`를 `[2..4]`로 변경하면 위의 7개 명제가 모두 통과합니다 —
+  // `delayHours=2`는 두 가지 표기법 하에서 최종 결과가 모두 0 이기 때문입니다: 닫힌 구간에서는 3번째 줄을 맞혀야 200이 되지만, 실제로는【4번째
+  // 줄의 기본값】이 적용되므로 3번째 줄의 열린/닫힌 구간의 여부는 결과에 영향을 주지 않습니다. 단순히 "값이 0 이다"라고만 명제하면 열린/닫힌 구간을 구분할 수
+  // 없으므로, 반드시 "어떤 줄이 맞혔는지"를 명제해야 합니다.
   const at2 = decide(guards, 'delay_compensation', { delayHours: 2 })
   assert.equal(at2.viaCatchAll, true, '延误 2 小时应落到兜底行')
   const at2point5 = decide(guards, 'delay_compensation', { delayHours: 2.5 })
@@ -213,26 +209,26 @@ test('延误 2 小时命中兜底行，不是 200 那一行', () => {
 })
 
 test('延误补偿：上界含、下界不含，逐行核对命中位置', () => {
-  // ]4..8] 这一行：4 不含（该落到 ]2..4] 那行），8 含。
+  // ]4..8] 행에서 4는 제외되어 ]2..4] 행에 속하고, 8은 포함된다.
   const at4 = decide(guards, 'delay_compensation', { delayHours: 4 })
   assert.equal(at4.outcome, 200, '4 小时属于 2-4 档')
   const at8 = decide(guards, 'delay_compensation', { delayHours: 8 })
   assert.equal(at8.outcome, 400, '8 小时属于 4-8 档')
   const at8point1 = decide(guards, 'delay_compensation', { delayHours: 8.1 })
   assert.equal(at8point1.outcome, 600, '超过 8 小时进最高档')
-  // 命中行号也要对上，否则「值碰巧相同」会掩盖规则错位
+  // 행렬의 행 번호도 일치시켜야 합니다. 그렇지 않으면 "값이 우연히 같음"이 규칙 불일치를 가릴 수 있습니다.
   assert.equal(at4.rule, 3, '4 小时应命中第 3 行')
   assert.equal(at8.rule, 2, '8 小时应命中第 2 行')
   assert.equal(at8point1.rule, 1, '8.1 小时应命中第 1 行')
 })
 
 test('退票资格：规则顺序决定结果', () => {
-  // 已飞必须优先于一切 —— 否则公务舱已飞也会被判全额退款
+  // 이미 탑승한 경우를 가장 먼저 검사한다. 그렇지 않으면 탑승이 끝난 비즈니스석도 전액 환불 대상으로 잘못 판정한다.
   assert.equal(
     decide(guards, 'refundable', { hasFlownSegment: 'true', cabin: 'business' }).outcome,
     'refuse',
   )
-  // 航司取消必须优先于「超 24 小时」
+  // 항공사 취소는 반드시 "24 시간 초과"보다 우선되어야 합니다.
   assert.equal(
     decide(guards, 'refundable', {
       flightStatus: 'cancelled', cabin: 'basic_economy', hoursSinceBooking: 100,
@@ -271,8 +267,7 @@ test('改签资格：特价经济舱不可改，已飞不可改', () => {
 })
 
 test('改舱位比改签宽松：特价经济舱也能改', () => {
-  // 细则第四条：所有订单都可以改舱位，包括特价经济舱。
-  // 这条容易和「特价经济舱不可改签」混起来 —— 两张表分开正是为了区分它们。
+  // 세칙 제4조에 따라 특가 일반석을 포함한 모든 예약의 좌석 등급을 변경할 수 있다. 특가 일반석의 항공편 변경 금지와 혼동하기 쉬우므로 두 규칙을 별도 표에 둔다.
   assert.equal(decide(guards, 'cabin_changeable', {}).outcome, 'allow')
   assert.equal(decide(guards, 'cabin_changeable', { hasFlownSegment: 'true' }).outcome, 'refuse')
 })
@@ -280,7 +275,7 @@ test('改舱位比改签宽松：特价经济舱也能改', () => {
 test('改签手续费按舱位', () => {
   assert.equal(decide(guards, 'change_fee', { cabin: 'economy' }).outcome, 200)
   assert.equal(decide(guards, 'change_fee', { cabin: 'business' }).outcome, 0)
-  // -1 表示「不可改签」，与「免费（0）」区分开
+  // -1은 "변경 불가"를 나타내며, "무료(0)"와 구별됩니다.
   assert.equal(decide(guards, 'change_fee', { cabin: 'basic_economy' }).outcome, -1)
 })
 
@@ -292,8 +287,8 @@ test('航空的退款上限是 3000，比零售高', () => {
 })
 
 test('下划线开头的键是注释，不进配置', () => {
-  // guards.json 里每张表旁边都有 _xxx_note 说明为什么这么排。
-  // JSON 不支持注释，而这些文件是给人改的 —— 说明必须能跟表放在一起。
+  // `guards.json` 파일의 각 테이블 옆에 `_xxx_note` 필드가 배치되어 정렬 이유를 설명합니다. JSON은 주석을 지원하지 않으므로, 이 파일은
+  // 사람이 직접 수정해야 하므로 설명이 반드시 해당 테이블과 함께 있어야 합니다.
   for (const key of Object.keys(guards.decisions)) {
     assert.ok(!key.startsWith('_'), `${key} 是注释键，不该被当成决策表`)
   }
@@ -304,7 +299,7 @@ test('单值阈值从 thresholds 读', () => {
   assert.equal(threshold(guards, 'extra_baggage_fee'), 80)
   assert.equal(threshold(guards, 'insurance_per_passenger'), 60)
   assert.equal(threshold(guards, 'free_cancel_hours'), 24)
-  // 拉不到时返回 fallback，不抛错 —— 缺一个费率不该让整通电话停掉
+  // 요율을 불러올 수 없으면 fallback을 반환한다. 요율 하나가 없다는 이유로 예외를 던져 통화 전체를 중단하지 않는다.
   assert.equal(threshold(guards, 'nope', 999), 999)
 })
 
@@ -320,14 +315,13 @@ test('每个订单都能算出免费行李额', () => {
   }
 })
 
-// ── 工具 schema 与实现必须对得上 ──────────────────────────
-// 【为什么补这一组】原来所有测试都直接调 service.execute('verify_identity',
-// { memberId }) —— 那是【绕过 schema 这一层】测的，所以 191 条全绿，
-// 而真实语音里航空核验一次都没成功过：模型看到的 schema 是零售那套
-// （email / name+zip），它照着填，工具当然认不出。
+// 도구 스키마와 구현이 일치해야 합니다.
+// 이 그룹을 왜 보충했는지: 원래 모든 테스트는 service.execute('verify_identity', { memberId })를 직접 호출하여 진행했는데,
+// 이는 스키마 계층을 우회한 방식이라 191개 항목 모두 녹색으로 표시되었습니다. 실제 음성 데이터에서는 항공사 인증이 한 번도 성공하지 못했습니다. 모델이 인식하는
+// 스키마는 리테일 관련 정보 (email / name+zip) 였기 때문에, 이를 그대로 채워 넣었으므로 도구는 이를 식별할 수 없었습니다.
 //
-// 判据：模型只能填 schema 里声明的字段，所以 schema 的字段名必须是
-// 实现真正认的那些。这一组把两边对起来，而不是各自单独正确。
+// 판단 기준: 모델은 스키마에서 선언된 필드만 채울 수 있으므로, 스키마의 필드명은 실제로 인식하는 것들과 일치해야 합니다. 양쪽을 서로 대응시켜야 하며, 각각이
+// 독립적으로 올바른 것이 아닙니다.
 
 test('航空的 verify_identity schema 声明的是实现真正认的字段', () => {
   const tool = toolDefinitions('frontend', 'airline')
@@ -335,15 +329,14 @@ test('航空的 verify_identity schema 声明的是实现真正认的字段', ()
   const fields = Object.keys(tool.inputSchema.properties)
   assert.deepEqual(fields.sort(), ['idTail', 'memberId', 'name'],
     `航空核验的参数不对：${fields.join('/')} —— 模型只会填 schema 里有的字段`)
-  // 【零售的字段绝不能出现在航空 schema 里】它们出现过，后果是模型把
-  // 会员号填进 email，核验必然失败。
+  // 항공 schema에 소매 필드를 포함하지 않는다. 이전에 모델이 회원 번호를 email에 입력해 본인 확인이 항상 실패한 적이 있다.
   assert.ok(!fields.includes('email'), 'schema 里还有零售的 email')
   assert.ok(!fields.includes('zip'), 'schema 里还有零售的 zip')
 })
 
 test('航空的核验描述不提邮箱和邮编', () => {
-  // 【描述是会被念出来的】模型照 description 向客户索要信息 ——
-  // 实测它说过"请问您的收货地址邮编是多少"，而航空客户没有收货地址。
+  // 모델은 설명(description)에 따라 고객에게 정보를 요청합니다 — 실제로 "배송 주소의 우편번호는 무엇입니까?"라고 말했지만, 항공 고객에게는 배송 주소가
+  // 없습니다.
   const tool = toolDefinitions('frontend', 'airline')
     .find(item => item.name === 'verify_identity')
   assert.ok(!/邮箱|邮编/.test(tool.description),
@@ -356,8 +349,8 @@ test('航空的核验描述不提邮箱和邮编', () => {
 })
 
 test('schema 里声明的字段，实现拿它真能核验成功', async () => {
-  // 【这条把两层焊在一起】schema 自己正确、实现自己正确，但两边对不上
-  // 就是这次的 bug。所以要照 schema 声明的字段名真调一次。
+  // 이 코드는 두 레이어를 납땜하여 연결합니다. 스키마와 구현 모두 정확하지만 양쪽의 필드명이 일치하지 않아 발생한 버그입니다. 따라서 스키마에서 선언된 필드명을
+  // 기준으로 실제 값을 한 번 조회해 확인해야 합니다.
   const service = new CustomerService()
   const call = (args) => service.execute('verify_identity', args,
     { sessionId: 'schema-check', surface: 'frontend', domain: 'airline' })

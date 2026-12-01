@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useRef, useEffect, useMemo, useCallback, useState } from 'react'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import {
@@ -32,13 +33,13 @@ const TRAFFIC_STATUS_COLORS = {
 }
 
 const STRATEGIES = [
-  { value: 0, label: '智能推荐' },
-  { value: 13, label: '高速优先' },
-  { value: 5, label: '不走高速' },
-  { value: 4, label: '躲避拥堵' },
-  { value: 11, label: '少收费' },
-  { value: 14, label: '大路优先' },
-  { value: 2, label: '时间优先' },
+  { value: 0, label: ui('智能推荐') },
+  { value: 13, label: ui('高速优先') },
+  { value: 5, label: ui('不走高速') },
+  { value: 4, label: ui('躲避拥堵') },
+  { value: 11, label: ui('少收费') },
+  { value: 14, label: ui('大路优先') },
+  { value: 2, label: ui('时间优先') },
 ]
 
 export default function MapPanel({
@@ -84,7 +85,7 @@ export default function MapPanel({
       if (path.length < 2) return null
       return {
         path,
-        status: segment.status || '未知',
+        status: segment.status || ui('未知'),
         color: TRAFFIC_STATUS_COLORS[segment.status] || TRAFFIC_STATUS_COLORS.未知,
       }
     }).filter(Boolean)
@@ -414,31 +415,31 @@ export default function MapPanel({
   const routeInfo = useMemo(() => navigationRouteView(JSON.parse(routeKey)), [routeKey])
   const navigationViewMode = navState?.viewMode || 'follow'
   const navigationVoiceLabel = useMemo(() => {
-    if (navState?.voice?.muted) return '导航静音'
-    if (navState?.voice?.broadcastMode === 'detailed') return '详细播报'
-    if (navState?.voice?.broadcastMode === 'brief') return '简洁播报'
-    return '标准播报'
+    if (navState?.voice?.muted) return ui('导航静音')
+    if (navState?.voice?.broadcastMode === 'detailed') return ui('详细播报')
+    if (navState?.voice?.broadcastMode === 'brief') return ui('简洁播报')
+    return ui('标准播报')
   }, [navState?.voice?.broadcastMode, navState?.voice?.muted])
   const activeNavProgress = useMemo(() => (
     navProgress?.domain === 'navigation' && navProgress.message ? navProgress : null
   ), [navProgress])
 
   const routeStageLabel = useMemo(() => {
-    if (cameraStage === 'focus' || cameraStage === 'expand') return '查找目的地'
-    if (cameraStage === 'destination') return '目的地已锁定'
-    if (cameraStage === 'draw') return '路线生成中'
-    if (cameraStage === 'settle') return '路线全览'
-    if (cameraStage === 'tracking') return '导航中'
-    return '路线规划'
+    if (cameraStage === 'focus' || cameraStage === 'expand') return ui('查找目的地')
+    if (cameraStage === 'destination') return ui('目的地已锁定')
+    if (cameraStage === 'draw') return ui('路线生成中')
+    if (cameraStage === 'settle') return ui('路线全览')
+    if (cameraStage === 'tracking') return ui('导航中')
+    return ui('路线规划')
   }, [cameraStage])
 
   const progressStageLabel = useMemo(() => {
-    if (activeNavProgress?.stage === 'searching_destination' || activeNavProgress?.stage === 'searching_waypoint') return '查找目的地'
-    if (activeNavProgress?.stage === 'waypoint_locked') return '途经点已锁定'
-    if (activeNavProgress?.stage === 'destination_locked') return '目的地已锁定'
-    if (activeNavProgress?.stage === 'planning_route') return '路线生成中'
-    if (activeNavProgress?.stage === 'route_ready' || activeNavProgress?.stage === 'navigation_started') return '准备进入导航'
-    return '路线规划'
+    if (activeNavProgress?.stage === 'searching_destination' || activeNavProgress?.stage === 'searching_waypoint') return ui('查找目的地')
+    if (activeNavProgress?.stage === 'waypoint_locked') return ui('途经点已锁定')
+    if (activeNavProgress?.stage === 'destination_locked') return ui('目的地已锁定')
+    if (activeNavProgress?.stage === 'planning_route') return ui('路线生成中')
+    if (activeNavProgress?.stage === 'route_ready' || activeNavProgress?.stage === 'navigation_started') return ui('准备进入导航')
+    return ui('路线规划')
   }, [activeNavProgress])
 
   const showRouteMetrics = cameraStage === 'settle' || cameraStage === 'tracking'
@@ -455,7 +456,7 @@ export default function MapPanel({
   ), [escapeHtml])
 
   const getWaypointMarkerContent = useCallback((name, index, delayMs = 0) => (
-    `<div class="waypoint-pin" style="--marker-delay:${delayMs}ms"><div class="waypoint-marker marker-pop"></div><span>${escapeHtml(name || `途经点${index + 1}`)}</span></div>`
+    `<div class="waypoint-pin" style="--marker-delay:${delayMs}ms"><div class="waypoint-marker marker-pop"></div><span>${escapeHtml(name || ui`途经点${index + 1}`)}</span></div>`
   ), [escapeHtml])
 
   const applyRouteViewMode = useCallback((viewMode) => {
@@ -793,7 +794,7 @@ export default function MapPanel({
   }
 
   return (
-    <section className={`map-panel${routeInfo || activeNavProgress ? ' is-routing' : ''} camera-${cameraStage}`} aria-label="导航区域">
+    <section className={`map-panel${routeInfo || activeNavProgress ? ' is-routing' : ''} camera-${cameraStage}`} aria-label={ui("导航区域")}>
       <div ref={mapRef} className="map-field" />
       {(routeInfo || activeNavProgress) && (
         <div className="camera-transition" aria-hidden="true"></div>
@@ -801,8 +802,8 @@ export default function MapPanel({
       {routeInfo && (
         <div className="nav-ai-strip">
           <span className="nav-ai-dot"></span>
-          <span>AI 已为你规划路线</span>
-          <strong>{routeInfo.durationMin} 分钟</strong>
+          <span>{ui("AI 已为你规划路线")}</span>
+          <strong>{routeInfo.durationMin} {ui("分钟")}</strong>
           <span className="nav-voice-badge">{navigationVoiceLabel}</span>
         </div>
       )}
@@ -815,22 +816,22 @@ export default function MapPanel({
             <div>
               <div className="route-stage-label">{routeStageLabel}</div>
               {showRouteMetrics ? (
-                <div className="route-meter"><strong>{routeInfo.distKm}</strong><span>公里</span></div>
+                <div className="route-meter"><strong>{routeInfo.distKm}</strong><span>{ui("公里")}</span></div>
               ) : (
                 <div className="route-destination-title">{routeInfo.destination}</div>
               )}
               {showRouteMetrics && <div className="route-road">{routeInfo.destination}</div>}
               {routeInfo.waypoints?.length > 0 && (
-                <div className="route-waypoints">途经：{routeInfo.waypoints.join('、')}</div>
+                <div className="route-waypoints">{ui("途经：")}{routeInfo.waypoints.join('、')}</div>
               )}
             </div>
           </div>
           <div className="route-progress"><span></span></div>
           {showRouteMetrics && (
             <div className="route-meta">
-              <span>{routeInfo.distKm} 公里</span>
-              <span>{routeInfo.durationMin} 分钟</span>
-              <span>{routeInfo.arrivalStr} 到达</span>
+              <span>{routeInfo.distKm} {ui("公里")}</span>
+              <span>{routeInfo.durationMin} {ui("分钟")}</span>
+              <span>{routeInfo.arrivalStr} {ui("到达")}</span>
             </div>
           )}
         </div>
@@ -851,12 +852,12 @@ export default function MapPanel({
       )}
       <div className="map-bottom-bar">
         <div className="map-bottom-left">
-          <button className="map-fab" aria-label="定位" onClick={handleLocate}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm-1-8v2.07A8.001 8.001 0 0 0 4.07 11H2v2h2.07A8.001 8.001 0 0 0 11 19.93V22h2v-2.07A8.001 8.001 0 0 0 19.93 13H22v-2h-2.07A8.001 8.001 0 0 0 13 4.07V2h-2Zm1 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z" fill="currentColor" /></svg></button>
-          <button className="map-fab" aria-label="路线"><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM7 7a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm10 8a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm-.7-8.7 1.4 1.4-9 9-1.4-1.4 9-9Z" fill="currentColor" /></svg></button>
+          <button className="map-fab" aria-label={ui("定位")} onClick={handleLocate}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm-1-8v2.07A8.001 8.001 0 0 0 4.07 11H2v2h2.07A8.001 8.001 0 0 0 11 19.93V22h2v-2.07A8.001 8.001 0 0 0 19.93 13H22v-2h-2.07A8.001 8.001 0 0 0 13 4.07V2h-2Zm1 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z" fill="currentColor" /></svg></button>
+          <button className="map-fab" aria-label={ui("路线")}><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm10 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM7 7a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm10 8a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm-.7-8.7 1.4 1.4-9 9-1.4-1.4 9-9Z" fill="currentColor" /></svg></button>
           {routeInfo?.polyline && (
-            <button className="map-overview-btn" aria-label="查看全程" onClick={() => applyRouteViewMode('overview')}>
+            <button className="map-overview-btn" aria-label={ui("查看全程")} onClick={() => applyRouteViewMode('overview')}>
               <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h5v2H7.41l3.3 3.29-1.42 1.42L6 7.41V10H4V5a1 1 0 0 1 1-1Zm9 0h5a1 1 0 0 1 1 1v5h-2V7.41l-3.29 3.3-1.42-1.42 3.3-3.29H14V4ZM6 16.59l3.29-3.3 1.42 1.42-3.3 3.29H10v2H5a1 1 0 0 1-1-1v-5h2v2.59Zm12 0V14h2v5a1 1 0 0 1-1 1h-5v-2h2.59l-3.3-3.29 1.42-1.42 3.29 3.3Z" fill="currentColor" /></svg>
-              <span>查看全程</span>
+              <span>{ui("查看全程")}</span>
             </button>
           )}
         </div>

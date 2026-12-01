@@ -65,8 +65,7 @@ function harness({
       clearPendingImage: () => calls.push(['clearPendingImage']),
       cancel: () => calls.push(['cancel']),
       close: () => calls.push(['close', options.providerName]),
-      // 记下第二个参数：这一层曾经只转发 context，把 options 静默吞掉，
-      // 而 stub 当时也只记录第一个参数，于是那个断点在测试里完全隐形。
+      // 두 번째 인자까지 기록한다. 예전에 이 계층이 context만 전달하고 options를 누락했을 때, 대역도 첫 번째 인자만 기록해 테스트에서 문제를 발견할 수 없었다.
       updateAgentContext: (context, options) => calls.push(['updateAgentContext', context, options]),
       triggerError: error => options.onError(error),
       triggerClose: () => {
@@ -330,9 +329,8 @@ test('explicit close can notify disconnection without a duplicate close callback
 })
 
 test('forwards agent context options down to the frontend', async () => {
-  // 底层靠 { refreshSession: false } 决定要不要重发 session.update。这一层
-  // 若只转发第一个参数，调用方的意图会被静默丢弃 —— 不报错，测试也照样绿，
-  // 只是整场会话的前缀缓存白白失效。
+  // 하위 계층은 { refreshSession: false }를 보고 session.update를 다시 보낼지 결정한다. 여기서 첫 번째 인자만 전달하면 오류도 테스트
+  // 실패도 없이 호출자의 의도를 잃고 세션의 프롬프트 접두사 캐시가 무효화된다.
   const { runtime, calls } = harness({ connectMode: 'resolve' })
   await runtime.ensure()
 

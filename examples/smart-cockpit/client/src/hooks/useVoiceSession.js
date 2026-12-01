@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GatewayClient } from 'qwen-audio-agent/gateway-client-sdk'
 import {
@@ -360,7 +361,7 @@ export default function useVoiceSession({
       setVoiceState('speaking')
     } catch (reason) {
       sendPlaybackReceipt(GatewayClientEvent.PLAYBACK_CANCELLED, responseId, 'playback_error')
-      setError(reason?.message || '语音播放失败')
+      setError(reason?.message || ui('语音播放失败'))
       setVoiceState('error')
     }
   }, [finishResponsePlayback, sendPlaybackReceipt])
@@ -368,7 +369,7 @@ export default function useVoiceSession({
   const activateVoice = useCallback(() => {
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('当前浏览器不支持麦克风采集')
+        throw new Error(ui('当前浏览器不支持麦克风采集'))
       }
       const AudioContextClass = window.AudioContext || window.webkitAudioContext
       const activation = activateAudioContext({
@@ -391,7 +392,7 @@ export default function useVoiceSession({
       setError(null)
       return true
     } catch (reason) {
-      setError(reason?.message || '语音启用失败')
+      setError(reason?.message || ui('语音启用失败'))
       setVoiceState('error')
       return false
     }
@@ -451,7 +452,7 @@ export default function useVoiceSession({
           final: event.type === GatewayServerEvent.TRANSCRIPT_FINAL,
         })
       } else if (event.type === GatewayServerEvent.ERROR) {
-        setError(event.message || '语音服务错误')
+        setError(event.message || ui('语音服务错误'))
         setVoiceState('error')
       }
       const toolCall = toolCallFromTaskEvent(event)
@@ -589,7 +590,7 @@ export default function useVoiceSession({
     const start = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error('当前浏览器不支持麦克风采集')
+          throw new Error(ui('当前浏览器不支持麦克风采集'))
         }
         const pendingMedia = mediaRequestRef.current
         mediaRequestRef.current = null
@@ -653,7 +654,7 @@ export default function useVoiceSession({
         if (!disposed) {
           setInputLevel(0)
           setVoiceState('error')
-          setError(reason?.message || '麦克风不可用')
+          setError(reason?.message || ui('麦克风不可用'))
         }
       }
     }
@@ -689,7 +690,7 @@ export default function useVoiceSession({
 
   const sendZoneText = useCallback(rows => {
     const router = inputRouterRef.current
-    if (!router) return Promise.reject(new Error('对话连接尚未就绪'))
+    if (!router) return Promise.reject(new Error(ui('对话连接尚未就绪')))
     return router.text(rows)
   }, [])
 

@@ -38,8 +38,8 @@ test('defines the shared playback acknowledgement lifecycle', () => {
   ])
 })
 
-// 桌面隐藏用 sleep 显式进入仅唤醒词监听；快捷键/托盘唤起靠 wake
-// 恢复前台连接，服务端用 voice.sleep 回报唤醒进展。
+// 데스크톱 창을 숨길 때 sleep으로 호출어만 듣는 상태로 전환한다. 단축키나 트레이로 열면 wake로 프런트엔드 연결을 복구하고, 서버는 voice.sleep으로
+// 깨우기 진행 상황을 알린다.
 test('defines the shared sleep wake lifecycle', () => {
   assert.deepEqual([
     GatewayClientEvent.SLEEP,

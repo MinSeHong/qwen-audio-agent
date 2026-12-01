@@ -11,7 +11,7 @@ test('sleeps only after the configured idle interval', async () => {
     onSleep: () => { sleeps += 1 },
   })
   controller.enable()
-  // CI runner 计时抖动大，窗口留宽避免定时器提前触发
+  // CI 실행 환경에서는 시간 오차가 크므로 타이머가 일찍 실행되지 않도록 충분한 여유를 둔다.
   await wait(60)
   controller.recordActivity()
   await wait(80)

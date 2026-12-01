@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { annotate, locatePolicyEvidence, partition } from '../extract.mjs'
 
-// 这些测试不调模型 —— 喂固定的「模型输出」，锁住 annotate 与 partition 的判据。
-// 抽取质量本身靠 runtime 探针观察，那个每次结果不同，不适合当断言。
+// 이 테스트는 모델을 호출하지 않습니다. 고정된 '모델 출력'을 입력하여 annotate와 partition의 판단 기준을 고정합니다. 추출 품질 자체는 런타임
+// 프로브로 관찰하며, 그 결과는 매번 달라서 단언에 적합하지 않습니다.
 
 const LINES = [
   '# 明远优选零售客服细则',                                    // 1
@@ -39,8 +39,7 @@ test('quote 落不回原文时降级为 ambiguous', () => {
   }, LINES)
   assert.equal(out.escalationTriggers[0].policyLine, null)
   assert.equal(out.escalationTriggers[0].quoteVerified, false)
-  // 【这条是防幻觉的关键】实测过一次：模型把 prompt 里的示例句当成了原文素材。
-  // 若不降级，一条被改写或凭空生成的「规则」会以确定项的身份进配置。
+  // 모델이 프롬프트의 예시를 규정 원문으로 오인한 적이 있다. 바꾸어 쓰거나 지어낸 규칙이 확정 항목으로 설정에 반영되지 않도록 검증에 실패하면 미확정으로 돌린다.
   assert.equal(out.escalationTriggers[0].confidence, 'ambiguous')
 })
 
@@ -50,7 +49,7 @@ test('markdown 表格里的 quote 带 ** 与 | 也能落回', () => {
       name: 'refund_ceiling',
       value: 2000,
       unit: '元',
-      // 模型常把中文标点换成半角、把 ** 带进来
+      // 모델은 종종 중국어 구두점을 반각으로 바꾸고 **를 가져옵니다.
       quote: '单笔退款金额超过2000元的,客服不得自行处理,须转人工主管审批',
       confidence: 'certain',
     }],
@@ -163,8 +162,8 @@ test('只有一端是章节名时不误伤', () => {
       confidence: 'certain',
     }],
   }, LINES)
-  // 「身份核验」既是章节名也是合法动作。第一版按「任一端是章节名」拦，
-  // 把这条正确的规则也降级了 —— 判据必须是两端都是。
+  // '신분 확인'은 챕터 이름이자 유효한 동작입니다. 첫 번째 버전에서는 '어느 한쪽이 챕터 이름이면'이라는 기준으로 이 올바른 규칙도 낮추었습니다. 판단 기준은 양쪽
+  // 모두 해당되어야 합니다.
   assert.equal(out.orderRules[0].rejectedReason, undefined)
 })
 
@@ -185,9 +184,8 @@ test('quote 里也没有天数时才降级', () => {
 })
 
 test('days 为 0 也算降级', () => {
-  // 【实测依据】把航空 policy 丢给抽取器，它把三个舱位当成「类别时限」、
-  // 天数全填 0 —— 而 0 恰好是个合法数字，直接进了确定栏。
-  // 而「0 天的退货窗口」没有业务意义。
+  // [테스트 근거] 항공사 정책을 추출기에 전달하면 세 좌석을 '카테고리 제한'으로 처리하고 모든 일수를 0으로 채웁니다. 0은 유효한 숫자이므로 결정 항목에 바로
+  // 들어갑니다. 그러나 '0 일의 반품 창구'는 비즈니스적으로 의미가 없습니다.
   const out = annotate({
     category_windows: [{ category: '经济舱', days: 0, quote: '| 服饰鞋包 | apparel | 30 天 |' }],
   }, LINES)
@@ -195,9 +193,8 @@ test('days 为 0 也算降级', () => {
 })
 
 test('降级过的项不会在 partition 里被翻盘', () => {
-  // 【回归】annotate 打了 rejectedReason 但没删 days 字段，
-  // 而 partition 的 byValue 只看「value 是不是有限数字」——
-  // 于是 days=0 又把它放进了确定栏。两处判据必须一致。
+  // [회귀 테스트] annotate는 rejectedReason를 추가했지만 days 필드를 제거하지 않아, partition의 byValue가 'value가 유한
+  // 숫자인지'만 확인하므로 days=0이 결정 항목으로 다시 포함됩니다. 두 판단 기준이 일치해야 합니다.
   const { determined, undecided } = partition(annotate({
     category_windows: [{ category: '经济舱', days: 0, quote: '| 服饰鞋包 | apparel | 30 天 |' }],
   }, LINES))
@@ -206,8 +203,7 @@ test('降级过的项不会在 partition 里被翻盘', () => {
 })
 
 test('二维交叉表被抽成 lookup', () => {
-  // 【实测依据】行李额那种「会员等级 × 舱位」的 3×3 表在旧 schema 里
-  // 无处存放，整张表被默默丢掉。lookup_tables 就是为它加的。
+  // [테스트 근거] 기존 스키마에는 '회원 등급 × 좌석'의 3×3 표를 저장할 수 없었기 때문에, lookup_tables가 이를 위해 추가되었습니다.
   const { determined } = partition(annotate({
     lookup_tables: [{
       name: 'free_baggage_allowance',
@@ -263,8 +259,8 @@ test('没有具体数值的阈值进待决定，哪怕原文语气确定', () =>
 })
 
 test('类别时限不看 confidence，只看有没有天数', () => {
-  // 【回归】第一版对 window 用 confidence 判断，而 schema 里没要求模型给这个字段，
-  // 于是它一律缺省成 ambiguous —— 四条抽对了的时限全被推给人手填。
+  // [회귀 테스트] 첫 번째 버전에서는 window에 confidence를 기준으로 판단했지만, 스키마에 해당 필드가 정의되지 않아 모델이 항상 ambiguous로
+  // 기본값을 설정했습니다. 따라서 네 가지 올바르게 추출된 시간 제한 모두 사람이 수동으로 채워야 했습니다.
   const { determined } = partition(annotate({
     category_windows: [{ category: 'apparel', days: 30, quote: '| 服饰鞋包 | apparel | 30 天 |' }],
   }, LINES))
@@ -273,8 +269,8 @@ test('类别时限不看 confidence，只看有没有天数', () => {
 })
 
 test('顺序规则一律进待决定，不管 confidence 多高', () => {
-  // 【实测依据】同一份 policy 连抽三次，order_rules 每次都不同，
-  // 其中两次对同一句原文给出相反的顺序。这一项不能自动落地。
+  // [실제 테스트 근거] 동일한 정책 문서를 세 번 연속 추출하면 order_rules가 매번 다릅니다. 두 번은 같은 원문에도 서로 다른 순서를 부여했습니다. 이
+  // 항목은 자동화할 수 없습니다.
   const { determined, undecided } = partition(annotate({
     order_rules: [{
       before: '复述新地址全文确认',
@@ -286,7 +282,7 @@ test('顺序规则一律进待决定，不管 confidence 多高', () => {
   assert.equal(determined.length, 0, 'order 规则不该进确定栏')
   assert.equal(undecided[0].kind, 'order')
   assert.equal(undecided[0].needsHumanOrder, true)
-  // 行号仍要保留：人要能点回原文核对
+  // 행 번호도 유지해야 합니다: 사용자가 원문을 클릭하여 확인할 수 있어야 합니다.
   assert.equal(undecided[0].policyLine, 3)
 })
 

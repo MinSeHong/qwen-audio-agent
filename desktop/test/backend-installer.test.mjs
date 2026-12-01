@@ -81,12 +81,12 @@ test('rejects concurrent installs of the same backend', async () => {
   }
   const first = installer.install('codex')
   await assert.rejects(installer.install('codex'), /正在安装中/)
-  // 不同后台不受同一守卫限制。
+  // 서로 다른 백엔드는 동시에 설치할 수 있다.
   const other = installer.install('claude')
   finish()
   assert.deepEqual(await first, { ok: true })
   assert.deepEqual(await other, { ok: true })
-  // 完成后守卫释放，可以再次安装。
+  // 설치가 끝나면 같은 백엔드를 다시 설치할 수 있다.
   const again = installer.install('codex')
   finish()
   assert.deepEqual(await again, { ok: true })

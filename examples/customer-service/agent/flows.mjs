@@ -35,8 +35,8 @@ export function formatFlowPrompt(flows) {
   return `\n\n管理员配置的流程约束：\n${lines.join('\n')}\n这些约束用于安排步骤顺序；资格、金额与最终结果仍以工具返回为准。`
 }
 
-// 每次创建后台任务时重新读。配置台应用后不需要重启 Agent；
-// 正在执行的任务保留启动时的 prompt，下一笔任务使用新流程。
+// 새 백엔드 작업마다 프롬프트를 다시 읽으므로 설정을 적용한 뒤 에이전트를 재시작할 필요가 없다. 진행 중인 작업은 시작 당시의 프롬프트를 유지하고 다음 작업부터 새
+// 절차를 따른다.
 export function flowPrompt(domain) {
   return formatFlowPrompt(loadFlows(domain))
 }

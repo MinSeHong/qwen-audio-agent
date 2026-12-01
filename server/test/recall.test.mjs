@@ -10,8 +10,8 @@ import {
 } from '../src/frontend/frontend-tools.mjs'
 import { TurnTranscripts } from '../src/frontend/tools/turn-transcripts.mjs'
 
-// 相对「当下」构造：recall 处理器内部用的是真实 Date.now()，把基准写成固定
-// 日期的话，测试会在跨过那一天之后开始漂移（3 天前变成 4 天前）。
+// recall 처리기는 실제 Date.now()를 사용하므로 현재 시각을 기준으로 날짜를 만든다. 기준일을 고정하면 시간이 지나 ‘3일 전’이 ‘4일 전’으로 바뀌어
+// 테스트가 어긋난다.
 const NOW = Date.now()
 const DAY = 86_400_000
 
@@ -36,13 +36,12 @@ function harness({
     getClientContext: () => clientContext,
     sessionDigests,
   })
-  // sendFunctionOutput(callId, payload, ...) —— payload 已经是对象，不是 JSON 串
+  // sendFunctionOutput(callId, payload, ...)의 payload는 이미 객체 형태로 전달된다.
   const lastOutput = () => outputs.at(-1)[1]
   return { handler, outputs, lastOutput, manager }
 }
 
-// 走 sanitise 而不是硬塞，这样测试数据和真实落盘数据经过同一道校验 ——
-// 否则测试可能在池子拒收的形状上通过。
+// 테스트 데이터도 sanitise를 거쳐 실제로 저장되는 데이터와 같은 검증을 받는다. 직접 삽입하면 저장소가 거부할 구조로도 테스트가 통과할 수 있다.
 function digestPool(entries = []) {
   const pool = new SessionDigestPool({ now: () => NOW })
   pool.loaded = true
@@ -90,7 +89,7 @@ test('never returns raw transcript or session internals', async () => {
   })
   await handler.handle(call({}))
   const [session] = lastOutput().sessions
-  // 前端在「聊过什么」这一层收手：不给会话 id，不给原话
+  // 프런트엔드는 어떤 대화를 했는지만 알려 준다. 세션 ID와 원문은 제공하지 않는다.
   assert.equal(session.session, undefined)
   assert.deepEqual(
     Object.keys(session).sort(),
@@ -113,7 +112,7 @@ test('reports not_found when the topic was never discussed', async () => {
 test('separates an empty history from a missed topic', async () => {
   const { handler, lastOutput } = harness({ sessionDigests: digestPool() })
   await handler.handle(call({ query: '养猫' }))
-  // 什么都没攒下时不该让用户以为自己记错了
+  // 아직 기록이 없을 때는 사용자가 자신의 기억이 틀렸다고 오해하게 해서는 안 된다.
   assert.equal(lastOutput().status, 'empty')
 })
 
@@ -151,9 +150,8 @@ test('fails cleanly when session digests are not configured', async () => {
   await handler.handle(call({ query: 'LOCOMO' }))
   const output = lastOutput()
   assert.equal(output.status, 'failed')
-  // tool_unavailable 而不是我原先的 recall_unavailable：capability 不给时
-  // registry 在分发之前就拦住了，方法体压根没进去。这比方法内自检更早，
-  // 而且与 knowledge 等其他条件工具的行为一致 —— 工具没暴露就不该被调。
+  // capability가 없으면 registry가 호출을 분배하기 전에 차단해 메서드 본문에 도달하지 않는다. 따라서 예상할 오류는 recall_unavailable이
+  // 아니라 tool_unavailable이다. knowledge를 비롯한 다른 조건부 도구도 공개되지 않으면 같은 단계에서 차단된다.
   assert.equal(output.error_code, 'tool_unavailable')
 })
 
@@ -169,16 +167,15 @@ test('survives a throwing digest pool', async () => {
 })
 
 test('the tool is only exposed when session digests are enabled', () => {
-  // 暴露与否由 registry 的 capability 策略决定，不再由 gateway 手工拼工具数组 ——
-  // 手工拼会绕过策略过滤。capability 由 realtime-session-runtime 与 tool-call-handler
-  // 用【同一个判据】给出（sessionDigests 存在），两处必须一致。
+  // registry의 capability 정책이 도구 공개 여부를 결정한다. gateway가 도구 배열을 직접 구성하면 정책 필터를 건너뛴다.
+  // realtime-session-runtime과 tool-call-handler는 모두 sessionDigests의 존재 여부로 capability를 판단해야 한다.
   const names = context => frontendTools(context).map(tool => tool.function.name)
   assert.ok(!names({}).includes(RECALL_TOOL_NAME))
   assert.ok(
     names({ frontend: { capabilities: [FRONTEND_RECALL_CAPABILITY] } })
       .includes(RECALL_TOOL_NAME),
   )
-  // 与既有的条件工具互不干扰
+  // 기존 조건부 도구들의 동작과 서로 간섭하지 않아야 한다.
   const both = names({
     frontend: { capabilities: [FRONTEND_RECALL_CAPABILITY] },
     client: { actions: ['desktop.presence.enter_sleep'] },
@@ -192,9 +189,9 @@ test('the tool description separates summaries from task details and other sourc
     frontend: { capabilities: [FRONTEND_RECALL_CAPABILITY] },
   })
     .filter(item => item.function.name === RECALL_TOOL_NAME)
-  // 「最多一层」的边界必须写在 description 里，否则模型会拿这几行当全部事实
+  // 모델이 이 몇 줄을 전체 사실로 오인하지 않도록 description에 ‘최대 한 단계’라는 한계를 명시한다.
   assert.match(tool.function.description, /get_agent_task_status/)
-  // 说明数据边界，但不假定另一个可选工具已启用。
+  // 조회할 수 있는 데이터의 범위를 설명하되 다른 선택적 도구가 활성화됐다고 가정하지 않는다.
   assert.match(tool.function.description, /不检索资料文档/)
   assert.doesNotMatch(tool.function.description, /\bknowledge\b/)
   assert.match(tool.function.description, /不含原话和执行细节|不要编造/)
@@ -202,7 +199,7 @@ test('the tool description separates summaries from task details and other sourc
   assert.doesNotMatch(tool.function.description, /\bmemory\b/)
 })
 
-// 用户不区分「聊过的」和「派过的活」，所以一次调用要都给到。
+// 사용자는 ‘나눈 대화’와 ‘맡긴 일’을 구분해서 묻지 않으므로 한 번의 호출에서 둘 다 반환해야 한다.
 test('a recalled task can be queried across sessions by its returned reference', async () => {
   const manager = new TaskManager()
   const task = manager.create({
@@ -227,8 +224,7 @@ test('a recalled task can be queried across sessions by its returned reference',
   assert.equal(session.work.length, 1)
   assert.equal(session.work[0].objective, '把压缩评测跑一遍')
   assert.equal(session.work[0].task_id, task.id)
-  // 状态是从台账实时读的，不是摘要里存的。这里不锁具体值 —— 任务在后台自行
-  // 流转（queued → running → …），锁死取值会让测试跟调度时序赛跑。
+  // 상태는 작업 대장에서 실시간으로 읽는다. 백그라운드 작업은 queued에서 running 등으로 진행되므로 특정 상태 값을 단정하면 테스트가 스케줄러 타이밍에 좌우된다.
   assert.notEqual(session.work[0].status, 'unknown', '应当从台账读到了状态')
   assert.ok(
     ['queued', 'running', 'delegated', 'finalizing', 'completed'].includes(
@@ -256,13 +252,13 @@ test('falls back to unknown status once the task ledger has pruned the work', as
       turns: 8,
       topics: ['老任务'],
       gist: '两个月前的事',
-      // 台账终态只留 30 天，这个 id 早就查不到了
+      // 작업 대장은 최종 상태를 30일간만 보관하므로 이 ID로는 이미 조회할 수 없다.
       work: [{ id: 'long-gone-task', objective: '很久以前那件事' }],
     }]),
   })
   await handler.handle(call({}))
   const [session] = lastOutput().sessions
-  // 仍答得上「派过这件活」，只是给不出状态 —— 刻意的降级，不是错误
+  // 상태를 확인할 수 없어도 해당 작업을 맡긴 적이 있다는 사실은 답할 수 있어야 한다. 의도적으로 제공하는 축소된 결과다.
   assert.equal(session.work[0].objective, '很久以前那件事')
   assert.equal(session.work[0].status, 'unknown')
   assert.equal(session.work[0].task_id, undefined)
@@ -296,7 +292,7 @@ test('finds a session by the objective of the work it dispatched', async () => {
       work: [{ id: 't1', objective: '整理季度报表' }],
     }]),
   })
-  // 「季度报表」只出现在任务目标里，没进 topics 也没进 gist
+  // ‘분기 보고서’는 작업 목표에만 있고 topics와 gist에는 없다.
   await handler.handle(call({ query: '季度报表' }))
   assert.equal(lastOutput().status, 'found')
 })

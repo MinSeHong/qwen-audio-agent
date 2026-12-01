@@ -121,26 +121,26 @@ test('serves imported skin assets without falling back to index.html', async t =
   assert.equal(sheetResponse.status, 200)
   assert.match(sheetResponse.headers.get('content-type'), /image\/webp/)
 
-  // 皮肤资源缺失直接 404，不回退 index.html。
+  // 스킨 리소스가 없으면 index.html 대신 404를 반환한다.
   const missingResponse = await fetch(
     `${renderer.baseUrl}skins/missing/pet.json`,
   )
   assert.equal(missingResponse.status, 404)
 
-  // 路径穿越被拒绝。
+  // 상위 디렉터리에 접근하는 경로는 거부한다.
   const traversalResponse = await fetch(
     `${renderer.baseUrl}skins/%2e%2e%2f%2e%2e%2fetc%2fpasswd`,
   )
   assert.equal(traversalResponse.status, 404)
 
-  // 非 GET/HEAD 拒绝。
+  // GET과 HEAD 외의 메서드는 거부한다.
   const postResponse = await fetch(
     `${renderer.baseUrl}skins/firefly--lingxiaotian/pet.json`,
     { method: 'POST' },
   )
   assert.equal(postResponse.status, 405)
 
-  // 未配置 skinsRoot 时皮肤路由不可用。
+  // skinsRoot가 설정되지 않으면 스킨 경로를 사용할 수 없다.
   const bare = await startDesktopRendererServer({
     webRoot,
     target: 'http://127.0.0.1:9',

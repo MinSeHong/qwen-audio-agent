@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-// 单通话 demo 的协调入口：先取消旧任务，再重置业务，最后切换对话 ID。
-// 不删除历史文件，也不改变进程固定的 MCP 业务 sessionId。
+// 단일 통화 데모의 조정 진입점: 이전 작업을 취소하고, 비즈니스를 재설정하며, 마지막으로 대화 ID를 전환합니다. 이력 파일을 삭제하지도 않고, 프로세스가 고정된
+// MCP 비즈니스 sessionId도 변경하지 않습니다.
 export async function resetCustomer({ gatewayOrigin, serviceOrigin, agentOrigin,
   headers = {}, sessionId, conversationId, mode, fetchImpl = fetch }) {
   if (!['reset', 'new-customer'].includes(mode) || !conversationId) {

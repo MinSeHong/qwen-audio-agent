@@ -1,6 +1,5 @@
-// 悬浮球皮肤目录：主进程与 web 渲染层共用的单一事实来源。
-// 皮肤 = { id, type, displayName }。内置皮肤是 theme 类型（CSS 渲染），
-// 导入皮肤是 sprite 类型（Codex pet 包渲染），两者共用同一选择链。
+// 메인 프로세스와 웹 렌더러가 공유하는 오브 스킨 목록이다. 스킨 형식은 { id, type, displayName }이다. 내장 스킨은 CSS 기반 theme,
+// 가져온 스킨은 Codex 펫 패키지를 사용하는 sprite이며 선택 방식은 같다.
 
 export const BUILTIN_ORB_SKINS = Object.freeze([
   Object.freeze({ id: 'fluid', type: 'theme', displayName: '流光声波球' }),
@@ -18,7 +17,7 @@ export function normalizeOrbSkinId(value) {
   return ORB_SKIN_ID_PATTERN.test(id) ? id : ''
 }
 
-// 统一回退链：orbSkin → orbStyle（旧配置只读兼容）→ fluid。
+// 스킨 선택 순서는 orbSkin → orbStyle(기존 설정 읽기 호환용) → fluid다.
 export function resolveOrbSkinId({ orbSkin, orbStyle } = {}) {
   return (
     normalizeOrbSkinId(orbSkin)

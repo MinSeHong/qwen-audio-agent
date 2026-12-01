@@ -28,6 +28,7 @@
   ],
   "type": "module",
   "exports": {
+    "./example-browser-i18n": "./examples/browser-i18n.mjs",
     "./package.json": "./package.json",
     "./electron": "./shared/electron-host.cjs",
     "./gateway-protocol": "./server/src/core/gateway-protocol.mjs",
@@ -84,6 +85,7 @@
     "config/backends/openclaw/openclaw.json5",
     "examples/ai-passport/",
     "examples/webrtc/",
+    "examples/browser-i18n.mjs",
     "docs/architecture/overview.md",
     "docs/architecture/overview.zh.md",
     "docs/architecture/deep-dive.md",
@@ -214,6 +216,7 @@
     "desktop/src/settings-store.mjs",
     "desktop/src/settings-config.mjs",
     "desktop/src/i18n.mjs",
+    "desktop/src/i18n-ko.mjs",
     "desktop/src/skin-store.mjs",
     "desktop/src/orb-shell.mjs",
     "desktop/src/orb-window.mjs",

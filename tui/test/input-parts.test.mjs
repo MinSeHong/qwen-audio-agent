@@ -90,7 +90,7 @@ test('recognizes an escaped Windows path inside a prompt', () => {
 
 test('attaches an existing path whose separator precedes an escapable character', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'qaa-tui-input-'))
-  // Windows 路径分隔符后紧跟 ( 时，形如 shell 转义的 \( 实际是目录分隔。
+  // Windows 경로 구분자 다음에 (가 오면 셸 이스케이프처럼 보이는 \(에서 역슬래시는 실제로 디렉터리 구분자다.
   const folder = await mkdtemp(join(directory, '(draft)'))
   const path = join(folder, 'notes.md')
   await writeFile(path, '# notes')
@@ -182,8 +182,7 @@ test('only tolerates UNKNOWN for Windows UNC stat failures', async t => {
 test('keeps an unavailable Windows share as ordinary text', {
   skip: process.platform !== 'win32',
 }, async () => {
-  // 本机一定可达，但共享名不存在：Windows 报 ERROR_BAD_NETPATH，
-  // Node 把它映射成 UNKNOWN 而不是 ENOENT。
+  // 로컬 컴퓨터는 연결 가능하지만 공유 이름은 존재하지 않는다. Windows의 ERROR_BAD_NETPATH를 Node가 ENOENT 대신 UNKNOWN으로 매핑한다.
   const share = String.raw`\\127.0.0.1\qwen-audio-agent-missing-share\report.pdf`
   assert.deepEqual(
     await inputPartsFromText(share),

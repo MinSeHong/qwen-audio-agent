@@ -1,3 +1,8 @@
+import { desktopTranslator, effectiveDesktopLanguage, localizeDesktopDocument } from './i18n.mjs'
+
+const language = effectiveDesktopLanguage(new URLSearchParams(location.search).get('lang'), navigator.language)
+localizeDesktopDocument(document, desktopTranslator(language), language)
+
 const button = document.querySelector('#open-settings')
 
 function openSettings() {

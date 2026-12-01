@@ -1,14 +1,13 @@
-// Policy 配置台的服务端。
+// Policy 설정 서비스의 서버 측입니다.
 //
-// 【它只产出配置，不参与执行】
-// 配置台把 policy.md 抽成 guards.json / frontend-mcp.json，管理员改完导出，
-// executor 下次执行时读到新配置。它不在通话的关键路径上 ——
-// 配置台挂了，通话照常，只是改不了配置。
+// [그것은 오직 구성만 생성하며 실행에는 참여하지 않음] 설정 대시보드에서 policy.md를 guards.json / frontend-mcp.json으로 추출하고
+// 관리자가 수정한 후 내보낸 다음 executor가 다음 실행 시 새 구성을 읽습니다. 설정 대시보드는 호출의 핵심 경로에 있지 않으므로 설정 대시보드가 다운되더라도
+// 호출은 정상적으로 이루어지며 오직 구성만 변경할 수 없습니다.
 //
-// 这一点决定了它可以是个简单的单进程 HTTP 服务：不需要高可用，
-// 不需要和 service 共享状态。
+// 이는 단순한 단일 프로세스 HTTP 서비스로 충분함을 결정합니다: 고가용성은 필요하지 않으며, service와 상태 공유도 불필요합니다.
 
 import { createServer } from 'node:http'
+import { serveBrowserLocale } from '../browser-locales.mjs'
 import {
   appendFileSync,
   existsSync,
@@ -66,9 +65,8 @@ function emptyReview(domain) {
   return { version: 1, domain, updatedAt: null, items: {} }
 }
 
-// 返回【磁盘上的 canonical 形状】，不是 /api/guards 为展示摊平后的 tables[]。
-// 编辑器如果把 tables[] 直接写回，service 会找不到 decisions —— 这是两种 schema，
-// 必须在边界上明确区分。
+// [디스크에 있는 canonical 형식 반환] /api/guards가 표시를 위해 평탄화된 tables[] 를 반환하는 것이 아닙니다. 편집기가 tables[] 를
+// 직접 다시 작성하면 service가 decisions를 찾을 수 없게 됩니다 — 이는 두 가지 다른 스키마이므로 경계에서 명확히 구분해야 합니다.
 export function loadConfiguration(domain, { targets = configurationTargets(domain) } = {}) {
   if (!DOMAINS.includes(domain)) throw new Error(`unknown domain: ${domain}`)
   return {
@@ -107,17 +105,16 @@ function text(response, status, body, type = 'text/plain; charset=utf-8') {
   response.writeHead(status, {
     'Content-Type': type,
     'Content-Length': Buffer.byteLength(body),
-    // 【必须禁缓存】页面每次都从磁盘读，但浏览器会缓存它。
-    // 实测代价：改完 index.html 后刷新拿到的还是旧页面，
-    // 于是「修好的 bug 看起来没修好」，白排查了两轮。
-    // 这是个开发期工具，少一次网络往返换不来什么。
+    // [캐싱 금지] 각 페이지는 매번 디스크에서 읽지만 브라우저는 이를 캐시합니다. 실제 비용: index.html을 수정한 후 새로고침하면 이전 페이지를 얻게 되어
+    // 「수정한 버그가 고쳐지지 않은 것처럼 보임」으로 인해 두 번째 라운드까지 불필요하게 디버깅을 반복했습니다. 이는 개발 도구이므로 네트워크 왕복 시간을 줄이는 것이
+    // 큰 이득이 되지 않습니다.
     'Cache-Control': 'no-store',
   })
   response.end(body)
 }
 
-// 抽取一次要跑 3 遍模型，约一分钟。缓存到文件，这样刷新页面不用重抽 ——
-// 管理员在界面上来回切换域是常态。
+// 추출은 한 번에 세 번의 모델 실행이 필요하며 약 1분 소요됩니다. 캐시를 파일로 저장하면 페이지를 새로고침해도 재추출이 불필요합니다 — 관리자가 인터페이스에서
+// 도메인을 오가기는 일반적인 일이기 때문입니다.
 function cachePath(domain, runs) {
   return new URL(`./${domain}-${runs}.json`, CACHE_DIR)
 }
@@ -127,21 +124,20 @@ function readCache(domain, runs) {
   if (!existsSync(path)) return null
   try {
     const cached = JSON.parse(readFileSync(path, 'utf8'))
-    // policy 改了缓存就失效 —— 否则管理员改完 policy 看到的还是旧结论。
+    // policy가 변경되면 캐시도 무효화됩니다. 그렇지 않으면 관리자가 policy를 수정한 후에도 이전 결론을 보게 됩니다.
     const current = readFileSync(domainUrl(domain, 'policy.md'), 'utf8')
     if (cached.policyLength !== current.length) return null
 
-    // 行号定位算法可以独立于模型结果改进。旧缓存里航空改签费的 quote
-    // 是模型改写句，曾经显示「落不回原文」；但 policy 表格第 35/36 行
-    // 明明有“舱位 + 金额”。每次读缓存时重新补证据，修定位不需要逼用户
-    // 再花一分钟重跑模型，也不篡改 agreement（1/3 仍然是 1/3）。
+    // 행 번호 위치 알고리즘은 모델 결과를 독립적으로 개선할 수 있습니다. 이전 캐시에서 항공 변경 수수료의 quote는 모델이 문장을 개정한 것으로, 한때 「원문에
+    // 다시 반영되지 않음」으로 표시되었습니다. 그러나 policy 테이블의 35/36 행에는 명확히 「좌석 + 금액」이 존재합니다. 매번 캐시를 읽을 때 증거를 다시
+    // 보충하고 위치를 수정하면 사용자에게 모델을 다시 실행하라고 강요할 필요도 없으며 agreement도 변경하지 않습니다(1/3은 여전히 1/3 입니다).
     return refreshCachedEvidence(cached, current.split('\n'))
   } catch {
     return null
   }
 }
 
-// 重新取证也必须能撤销旧的成功标记，否则修正数值匹配后旧缓存仍会假绿。
+// 재증거 또한 이전 성공 마커를 취소할 수 있어야 합니다. 그렇지 않으면 수치 매칭을 수정한 후에도 이전 캐시가 가짜 녹색으로 남아있게 됩니다.
 export function refreshCachedEvidence(cached, lines) {
   const enrich = item => {
     const evidence = locatePolicyEvidence(item.kind === 'window'
@@ -171,11 +167,10 @@ function writeCache(domain, runs, payload) {
 
 async function runExtraction(domain, runs, onProgress) {
   const policyPath = domainUrl(domain, 'policy.md')
-  // 【抽取时把数据库交给模型】
-  // 否则抽取是盲的：它不知道库里有什么，所以发现不了两类缺口 ——
-  // 「库里有 furniture 但细则没提这个类别」、
-  // 「有订单第 8 天签收而退货窗口是 7 天，超期样本存在但细则没说怎么处理」。
-  // 这两类以前靠 coverage.mjs 事后检，而那是另一份列表，管理员得自己对应。
+  // 데이터베이스를 모델에 전달하여 추출을 수행합니다. 그렇지 않으면 추출이 맹목적이 되어 데이터베이스 내의 두 가지 유형의 공백을 발견할 수 없습니다: 첫째,
+  // 데이터베이스에는 furniture가 있지만 세부 규칙에서는 이 카테고리를 언급하지 않은 경우이며, 둘째, 주문은 8 일째에 배송되었으나 반품 창구는 7 일이므로
+  // 초과된 샘플이 존재하지만 세부 규칙에서 이를 처리하는 방법을 명시하지 않은 경우입니다. 과거에는 coverage.mjs를 통해 사후 검사를 수행했으나 이는 별도의
+  // 목록으로 관리되어 관리자가 직접 매핑해야 했습니다.
   const db = JSON.parse(readFileSync(domainUrl(domain, 'db.json'), 'utf8'))
   const results = []
   for (let index = 0; index < runs; index += 1) {
@@ -194,8 +189,8 @@ async function runExtraction(domain, runs, onProgress) {
   }
 }
 
-// 把 guards.json 里的决策表摊成界面能直接渲染的行。
-// 【下划线开头的键是注释，要跳过】它们不是决策表。
+// guards.json 파일의 의사결정표를 UI에서 바로 렌더링할 수 있는 행으로 펼치세요.
+// 밑줄로 시작하는 키는 설명용 주석이므로 결정표 검사에서 제외한다.
 function flattenGuards(domain) {
   const guards = loadGuards(domain)
   const tables = Object.entries(guards.decisions).map(([name, table]) => ({
@@ -208,8 +203,7 @@ function flattenGuards(domain) {
       when: rule.when || {},
       then: rule.then,
       reason: rule.reason || null,
-      // 兜底行在界面上要能一眼看出来 —— 它决定「未覆盖的输入怎么办」，
-      // 是这张表里最该被人确认的一行。
+      // 어느 조건에도 일치하지 않을 때 적용할 기본 행을 화면에서 쉽게 구별하게 한다. 관리자가 이 표에서 우선 확인해야 하는 행이다.
       isCatchAll: !Object.keys(rule.when || {}).length
         || Object.values(rule.when || {}).every(value => {
           const cleaned = String(value ?? '').trim()
@@ -238,8 +232,8 @@ const routes = {
     domains: DOMAINS.map(id => ({ id, label: DOMAIN_LABELS[id] })),
   }),
 
-  // policy 原文带行号返回。抽取项里的 line 字段指向这里 ——
-  // 界面上点一条规则要能跳到它的依据，否则「行号校验」这个机制看不见。
+  // 정책 원본에 줄번호를 포함하여 반환합니다. 항목의 `line` 필드는 이 위치를 가리킵니다 — 규칙을 클릭하면 해당 근거로 이동해야 하므로, 그렇지 않으면 '줄번호
+  // 검증' 메커니즘이 보이지 않게 됩니다.
   'GET /api/policy': (url) => {
     const domain = url.searchParams.get('domain')
     const path = domainUrl(domain, 'policy.md')
@@ -254,9 +248,8 @@ const routes = {
     return { domain, ...flattenGuards(domain) }
   },
 
-  // 覆盖度检查：新传的 policy 抽出来的规则，现有数据能不能演示得出来。
-  // 它回答的是「改了配置但看不出效果」那类问题 ——
-  // 比如 policy 提到家具类 30 天可退，而库里根本没有家具商品。
+  // 새로 올린 policy의 규칙을 현재 데이터로 시연할 수 있는지 검사한다. 예를 들어 규정에 가구는 30일 이내 반품 가능하다고 써 있어도 데이터베이스에 가구가
+  // 없으면 설정 변경 효과를 확인할 수 없다.
   'GET /api/coverage': (url) => {
     const domain = url.searchParams.get('domain')
     if (!DOMAINS.includes(domain)) return { error: 'unknown domain' }
@@ -265,7 +258,7 @@ const routes = {
     return { domain, ...checkCoverage(guards, db) }
   },
 
-  // 当前的数据库原文。给编辑器预填。
+  // 현재 데이터베이스의 원본을 편집기에 미리 입력합니다.
   'GET /api/database': (url) => {
     const domain = url.searchParams.get('domain')
     if (!DOMAINS.includes(domain)) return { error: 'unknown domain' }
@@ -287,8 +280,8 @@ const routes = {
     const suggestions = suggestSurfaces(toolDefinitions('backend', domain))
     const frontendMcp = buildFrontendMcp(suggestions, { overrides })
     if (currentMcp._note) frontendMcp._note = currentMcp._note
-    // 没挪动的工具保留已有的完整调用说明。manifest 的 description 更短，
-    // 如果每碰一次开关就把详细说明降级，模型何时调用工具会悄悄变差。
+    // 배치를 옮기지 않은 도구는 기존의 상세 호출 설명을 유지한다. manifest의 description은 더 짧아 토글을 누를 때마다 교체하면 모델이 도구를 호출할
+    // 시점을 판단하는 능력이 떨어진다.
     const currentTools = currentMcp.servers?.['customer-service']?.tools || {}
     const nextTools = frontendMcp.servers['customer-service'].tools
     for (const [name, config] of Object.entries(nextTools)) {
@@ -298,8 +291,8 @@ const routes = {
       domain,
       suggestions,
       overrides,
-      // 管理员把某个工具挪到前台会有什么后果 —— 这条必须显示出来，
-      // 否则他只是在切一个开关，看不到代价。
+      // 관리자가 특정 도구를 프론트엔드로 이동시키면 어떤 결과가 발생하는지 반드시 표시해야 합니다. 그렇지 않으면 단순히 스위치를 켜는 것만 보이고 비용이나 영향은 보이지
+      // 않게 됩니다.
       warnings: overrideWarnings(suggestions, overrides),
       frontendMcp,
     }
@@ -320,8 +313,7 @@ const routes = {
   },
 }
 
-// 抽取走 SSE：三次模型调用要一分钟，界面上得看到「第几次跑完了」，
-// 否则用户不知道是在跑还是卡住了。
+// 추출 진행 상황은 SSE로 보낸다. 세 번의 모델 호출에 약 1분이 걸리므로 몇 번째 호출을 마쳤는지 화면에 표시해야 실행 중인지 멈췄는지 알 수 있다.
 async function handleExtractStream(request, response, url) {
   const domain = url.searchParams.get('domain')
   const runs = Math.min(Math.max(Number(url.searchParams.get('runs')) || DEFAULT_RUNS, 1), 5)
@@ -353,8 +345,8 @@ async function handleExtractStream(request, response, url) {
     writeCache(domain, runs, payload)
     send('done', { cached: false, ...payload })
   } catch (error) {
-    // 抽取失败最常见的原因是没配 API key。把原始消息带出去 ——
-    // 界面上显示「抽取失败」而不说为什么，用户无从下手。
+    // 추출 실패의 가장 흔한 원인은 API 키를 설정하지 않았기 때문입니다. 원래 메시지를 그대로 전달하면 인터페이스에는 단순히 "추출 실패"만 표시되어 원인을 알 수
+    // 없으므로 사용자가 해결 방법을 찾기 어렵습니다.
     send('failed', { message: error.message })
   }
   response.end()
@@ -380,8 +372,8 @@ function atomicWrite(target, content) {
   renameSync(temporary, target)
 }
 
-// 预览是【应用的同一条校验路径】，不是浏览器自己猜一次。
-// 否则最糟的情况是预览说能写，真正写盘时用另一套规则才拒绝。
+// 미리보기와 실제 적용은 같은 검증 경로를 사용한다. 브라우저에서 별도로 판정하면 미리보기에서는 저장할 수 있다고 했는데 실제 파일을 쓸 때 다른 기준으로 거부될 수
+// 있다.
 export function previewConfiguration(domain, proposed, options = {}) {
   if (!DOMAINS.includes(domain)) {
     return { ok: false, errors: [{ path: 'domain', message: `未知的域：${domain}` }] }
@@ -445,7 +437,7 @@ export function applyConfiguration(domain, proposed, options = {}) {
         : `domains/${domain}/${name === 'review' ? 'review.json' : `${name}.json`}`)
     }
   } catch (error) {
-    // 多文件提交中途失败就恢复已经写过的文件，避免 guards 与 flows 半新半旧。
+    // 여러 파일을 동시에 제출할 때 중간에 실패하면 이미 작성된 파일들을 복원하여, guards와 flows가 반신반의 상태가 되는 것을 방지합니다.
     for (const name of [...originals.keys()].reverse()) {
       const old = originals.get(name)
       if (old !== null) atomicWrite(targets[name], old)
@@ -482,7 +474,7 @@ function handleConfigurationRequest(response, body, apply) {
   json(response, status, result)
 }
 
-// 兼容旧入口。旧界面只传 frontendMcp；合并进完整配置后仍走同一套校验与写盘。
+// 기존 엔트리를 호환합니다. 기존 인터페이스는 frontendMcp만 전달하며, 완전한 설정으로 병합된 후에도 동일한 검증 및 디스크 쓰기 로직을 사용합니다.
 function handleExport(response, body) {
   if (!DOMAINS.includes(body?.domain)) {
     json(response, 400, { error: 'unknown domain' })
@@ -509,41 +501,38 @@ async function readBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-// 解析 + 校验，不写盘。两个端点共用 ——
-// 写盘那个必须先过这一道，否则校验就只是个建议。
+// 파싱 및 유효성 검사 수행, 디스크 쓰지 않음. 두 엔드포인트 공유 — 디스크 쓰는 쪽은 이 단계를 반드시 거쳐야 함, 그렇지 않으면 유효성 검사는 권장사항일 뿐입니다.
 function validateOnly({ domain, text } = {}) {
   if (!DOMAINS.includes(domain)) return { ok: false, errors: [{ path: '', message: `未知的域：${domain}` }] }
   let parsed
   try {
     parsed = JSON.parse(text || '')
   } catch (error) {
-    // JSON 语法错要单独报 —— 它和引用断链是两回事，
-    // 混在一起会让人以为是数据关系出了问题。
+    // JSON 문법 오류는 별도로 보고해야 합니다. 참조 끊김과 다른 문제이므로, 함께 처리하면 데이터 관계 오류로 오인될 수 있습니다.
     return { ok: false, errors: [{ path: '', message: `JSON 解析失败：${error.message}` }] }
   }
   return { domain, ...validateDatabase(domain, parsed) }
 }
 
-// 【写盘之前必须先备份】
-// 管理员把库改坏了又想退回去时，没有备份就只能 git checkout ——
-// 而那会把他在配置台里做的其余改动一并丢掉。
+// 디스크를 쓰기 전에 반드시 백업해야 합니다. 관리자가 저장소를 망가뜨렸다가 되돌리려 할 때, 백업이 없으면 `git checkout`을 사용해야 하는데, 이는 설정
+// 화면에서 한 나머지 모든 변경 사항도 함께 잃어버리게 됩니다.
 function handleDatabaseWrite(response, body) {
   const verdict = validateOnly(body)
   if (!verdict.ok) {
-    // 422 而不是 400：请求本身是合法的，是内容过不了业务校验。
+    // 요청 형식은 올바르고 내용이 업무 규칙 검증에 실패했으므로 400 대신 422를 반환한다.
     json(response, 422, verdict)
     return
   }
   const target = domainUrl(body.domain, 'db.json')
   const backup = new URL(`db.backup.json`, target)
   writeFileSync(backup, readFileSync(target, 'utf8'), 'utf8')
-  // 四个空格缩排，和仓里其余 JSON 一致 —— 否则每改一次 diff 全是格式噪声。
+  // 네 개의 공백으로 들여쓰기하여 창고 내 나머지 JSON 파일과 일관되게 유지합니다. 그렇지 않으면 매번 변경할 때마다 diff 결과에 포맷팅 노이즈가 가득 차게 됩니다.
   writeFileSync(target, `${JSON.stringify(JSON.parse(body.text), null, 2)}\n`, 'utf8')
   json(response, 200, {
     ok: true,
     domain: body.domain,
-    // 【这一句必须说】已经跑着的 service 进程把 db.json 缓在内存里（loadDomain 只读一次），
-    // 不重启就看不到新数据。不说的话管理员会以为写失败了。
+    // 재시작이 필요하다고 알려야 한다. 실행 중인 service는 loadDomain에서 한 번 읽은 db.json을 메모리에 저장하므로 재시작해야 새 데이터를 볼 수
+    // 있다. 안내가 없으면 관리자가 저장에 실패했다고 오해할 수 있다.
     note: '已写入。跑着的 service 进程要重启才会读到新数据（会话里的库是启动时装载的）。',
     backup: 'db.backup.json',
   })
@@ -555,6 +544,7 @@ export function createConsoleServer() {
     const key = `${request.method} ${url.pathname}`
 
     try {
+      if (serveBrowserLocale(request, response, url, import.meta.url)) return
       if (key === 'GET /' || key === 'GET /index.html') {
         const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8')
         text(response, 200, html, 'text/html; charset=utf-8')
@@ -576,8 +566,7 @@ export function createConsoleServer() {
         handleExport(response, await readBody(request))
         return
       }
-      // 只校不写。编辑器里每改完一次就调这个，
-      // 管理员在点「应用」之前就能看到断了哪一条。
+      // 검증만 하고 저장하지 않는다. 편집이 끝날 때마다 호출해 관리자가 적용을 누르기 전에 어느 제약을 위반했는지 확인할 수 있게 한다.
       if (key === 'POST /api/database/validate') {
         const body = await readBody(request)
         json(response, 200, validateOnly(body))

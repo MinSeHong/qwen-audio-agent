@@ -286,7 +286,7 @@ test('additional ACP backends run inside the Gateway without an HTTP server', as
     }), {
       protocol,
       ownership: 'owned',
-      // Pi 没有权限审批机制，归一化为真实生效的 full。
+      // Pi가 권한 승인 메커니즘이 없으므로, 실제 효력을 갖는 full로 통일합니다.
       permissionMode: protocol === 'pi' ? 'full' : 'native',
       baseUrl: null,
     })
@@ -336,8 +336,8 @@ test('full permission mode rejects backends that cannot support it safely', () =
 })
 
 test('always-full backends report the effective full mode regardless of configuration', () => {
-  // Pi 没有权限审批机制：默认 native 配置下也必须按真实生效的 full 上报，
-  // 否则健康状态会让用户误以为存在原生审批保护。
+  // Pi는 권한 승인 메커니즘이 없습니다: 기본 네이티브 설정에서도 실제 적용되는 full을 반드시 보고해야 하며, 그렇지 않으면 건강 상태가 사용자가 네이티브 승인
+  // 보호가 존재한다고 오인하게 만듭니다.
   assert.deepEqual(resolveManagedBackend({
     AGENT_PROTOCOL: 'pi',
   }), {

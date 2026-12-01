@@ -1,6 +1,7 @@
+import { ui } from "../../i18n.mjs"
 export function activateAudioContext({ current, AudioContextClass } = {}) {
   if (!AudioContextClass) {
-    throw new Error('当前浏览器不支持实时语音播放')
+    throw new Error(ui('当前浏览器不支持实时语音播放'))
   }
 
   const context = current?.state === 'closed'
@@ -17,7 +18,7 @@ export function activateAudioContext({ current, AudioContextClass } = {}) {
     context,
     ready: Promise.resolve(resumed).then(() => {
       if (context.state !== 'running') {
-        throw new Error('浏览器未允许启用语音，请再次点击麦克风')
+        throw new Error(ui('浏览器未允许启用语音，请再次点击麦克风'))
       }
       return context
     }),

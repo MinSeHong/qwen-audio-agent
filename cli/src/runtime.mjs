@@ -103,8 +103,7 @@ export function resolveBackend(options = {}, env = process.env) {
   if (!['native', 'full'].includes(requestedPermissionMode)) {
     throw new Error(`不支持的后台权限模式：${requestedPermissionMode}`)
   }
-  // 无权限审批机制的后台（alwaysFullPermission）始终生效 full，
-  // 与 Gateway 健康状态上报保持一致。
+  // 권한 승인 메커니즘이 없는 백엔드(alwaysFullPermission)는 항상 full 상태를 유지하며 Gateway의 건강 상태 보고와 일관되게 동작합니다.
   const permissionMode = effectiveBackendPermissionMode(
     protocol,
     requestedPermissionMode,

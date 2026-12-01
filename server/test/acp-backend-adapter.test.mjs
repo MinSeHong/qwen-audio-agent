@@ -285,8 +285,7 @@ test('backs off repeated health spawns after any local ACP startup failure', asy
   const first = await adapter.health()
   const second = await adapter.health()
   assert.equal(first.ok, false)
-  // retryAfterMs 随真实时钟递减，两次调用跨毫秒边界时会差 1ms；
-  // 对它断言范围，其余字段保持严格相等。
+  // retryAfterMs는 실제 시계로 감소하며, 두 호출이 밀리초 경계를 넘을 경우 1ms 차이가 발생하므로 범위를 주장하고 나머지 필드는 엄격히 동일하게 유지합니다.
   assert.ok(second.retryAfterMs > 0 && second.retryAfterMs <= 30_000)
   assert.deepEqual(
     { ...second, retryAfterMs: 0 },

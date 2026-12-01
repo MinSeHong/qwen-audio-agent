@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 import { useEffect, useRef, useState } from 'react'
 import VoiceWave from './VoiceWave'
 import { COCKPIT_PERSONA_LABELS } from '../config/personas'
@@ -39,7 +40,7 @@ export default function VoiceDock({ muted, state = 'idle', progress = null, erro
   }
 
   return (
-    <section className={`voice-dock is-${activeState}${progressClass}`} aria-label="语音助手">
+    <section className={`voice-dock is-${activeState}${progressClass}`} aria-label={ui("语音助手")}>
       <div className="voice-dock-logo-slot" aria-hidden="true" />
 
       <div className="voice-dock-wave">
@@ -50,7 +51,7 @@ export default function VoiceDock({ muted, state = 'idle', progress = null, erro
         <button
           className="voice-dock-mic"
           onClick={onToggleMute}
-          aria-label={muted ? '取消静音' : '静音'}
+          aria-label={muted ? ui('取消静音') : ui('静音')}
           aria-pressed={!muted}
         >
           {muted ? (
@@ -69,7 +70,7 @@ export default function VoiceDock({ muted, state = 'idle', progress = null, erro
           <button
             className="voice-select-pill"
             onClick={() => setPersonaMenuOpen(open => !open)}
-            aria-label="选择灵魂类型"
+            aria-label={ui("选择灵魂类型")}
             aria-expanded={personaMenuOpen}
             aria-haspopup="menu"
           >
@@ -78,7 +79,7 @@ export default function VoiceDock({ muted, state = 'idle', progress = null, erro
           </button>
 
           {personaMenuOpen && (
-            <div className="voice-persona-options" role="menu" aria-label="灵魂类型">
+            <div className="voice-persona-options" role="menu" aria-label={ui("灵魂类型")}>
               {COCKPIT_PERSONA_LABELS.map(item => (
                 <button
                   key={item}
@@ -95,7 +96,7 @@ export default function VoiceDock({ muted, state = 'idle', progress = null, erro
         </div>
       </div>
 
-      <button className="voice-dock-settings" onClick={onOpenSettings} aria-label="打开语音设置">
+      <button className="voice-dock-settings" onClick={onOpenSettings} aria-label={ui("打开语音设置")}>
         <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13.5c.1-.5.1-1 .1-1.5s0-1-.1-1.5l2-1.5-2-3.4-2.4 1a7 7 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.6A7 7 0 0 0 7 6.6l-2.4-1-2 3.4 2 1.5a7.7 7.7 0 0 0 0 3l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 2.6 1.5l.4 2.6h4l.4-2.6a7 7 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.5ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" fill="currentColor" /></svg>
       </button>
     </section>

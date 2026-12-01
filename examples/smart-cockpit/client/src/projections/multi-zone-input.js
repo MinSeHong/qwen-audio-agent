@@ -1,3 +1,4 @@
+import { ui } from "../../i18n.mjs"
 export const MULTI_ZONE_EVENT = 'cockpit.multi_zone.input'
 export const MULTI_ZONE_STATE = 'cockpit.multi_zone'
 const PUBLISH = 'client.event.publish'
@@ -41,7 +42,7 @@ export class CockpitInputRouter {
   }
 
   async text(rows) {
-    if (!this.ready || !this.actual) throw new Error('四音区模拟尚未就绪')
+    if (!this.ready || !this.actual) throw new Error(ui('四音区模拟尚未就绪'))
     return this.publish({ op: 'text', rows })
   }
 }
